@@ -22,6 +22,31 @@ public static class ApiServiceCollectionExtensions
         services.AddProblemDetails();
         services.AddEndpointsApiExplorer();
 
+        // OpenAPI document — exposes /openapi/v1.json for Scalar / Swagger / curl.
+        // JWT bearer is described as a security scheme so manual testers can
+        // paste a token in the UI's "Authorize" panel and hit protected routes.
+        services.AddOpenApi(options =>
+        {
+            options.AddDocumentTransformer((doc, _, _) =>
+            {
+                doc.Info = new Microsoft.OpenApi.Models.OpenApiInfo
+                {
+                    Title = "ShortUrl API",
+                    Version = "v1",
+                    Description = "Short URL service with hybrid cache, role-based rate limit, and OAuth2 + JWT auth."
+                };
+                doc.Components ??= new Microsoft.OpenApi.Models.OpenApiComponents();
+                doc.Components.SecuritySchemes["Bearer"] = new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                {
+                    Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    Description = "Paste the JWT issued by /auth/google/callback (or a self-minted HS256 token)."
+                };
+                return Task.CompletedTask;
+            });
+        });
+
         // Health checks — DB + Redis tagged "ready" so /health/ready can fail
         // when a backing store is down without taking /health/live offline.
         // Connection strings resolved via DI at runtime so test factories

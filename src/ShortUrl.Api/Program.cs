@@ -1,3 +1,4 @@
+using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Sinks.OpenTelemetry;
 using ShortUrl.Api.Configuration;
@@ -63,6 +64,18 @@ app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+{
+    // /openapi/v1.json — raw OpenAPI document
+    // /scalar/v1 — interactive UI (replaces classic Swagger UI on .NET 9)
+    app.MapOpenApi();
+    app.MapScalarApiReference(opts =>
+    {
+        opts.WithTitle("ShortUrl API")
+            .WithTheme(ScalarTheme.Mars);
+    });
+}
 
 app.MapEndpoints();
 app.Run();
