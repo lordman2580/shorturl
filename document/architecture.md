@@ -1,18 +1,18 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.00
+version: 1.10
 ---
 
 # Architecture
 
-ShortUrl 採 Clean Architecture 四層 + 邊緣 Gateway 雙層架構。
+ShortUrl 採 Clean Architecture 四層 + 邊緣 Gateway 雙層架構，整合 OpenTelemetry 觀測管線（P2）。
 
 ## 系統架構
 
 ```mermaid
 graph TB
-    subgraph Edge["Cloudflare Workers (Gateway)"]
+    subgraph Edge["Cloudflare Workers (Gateway, P3)"]
         E1[Hono Router]
         E2[JWT Verify - jose]
         E3[Per-IP Rate Limit]
@@ -24,7 +24,10 @@ graph TB
             A1[Minimal API Endpoints]
             A2[IEndpoint Auto-Discovery]
             A3[OAuth2 + JWT Bearer]
-            A4[Rate-Limit Filter]
+            A4[Rate-Limit Filter Role-Based]
+            A5[AddRateLimiter Global IP Fixed Window]
+            A6[ProblemDetails RFC 7807 + traceId]
+            A7[Health Checks live/ready]
         end
 
         subgraph App["ShortUrl.Application"]
@@ -41,10 +44,10 @@ graph TB
         subgraph Infra["ShortUrl.Infrastructure"]
             I1[Dapper + Npgsql]
             I2[DbUp Migrations]
-            I3[Hybrid Cache - Memory + Redis]
+            I3[Hybrid Cache Memory + Redis]
             I4[Channel Click Queue]
             I5[AES-GCM Secret Protector]
-            I6[Redis Rate Limiter]
+            I6[Redis Rate Limiter Lua INCR+EXPIRE]
         end
     end
 
@@ -52,6 +55,7 @@ graph TB
         X1[(PostgreSQL)]
         X2[(Redis)]
         X3[Google OAuth2]
+        X4[(Seq OTLP)]
     end
 
     Client[Client] --> Edge
@@ -65,6 +69,8 @@ graph TB
     I3 --> X2
     I6 --> X2
     A3 --> X3
+    Api -.OTLP traces+logs.-> X4
+    Infra -.Npgsql ActivitySource.-> X4
 ```
 
 ## 依賴方向
@@ -73,16 +79,49 @@ graph TB
 - `Infrastructure` → `Application` / `Domain`
 - `Domain` 純 BCL，零外部 PackageReference
 
-## 三角色 + Rate Limit
+## 兩層 Rate Limit
 
-| Role | UUID | Quota |
+| 層 | 工具 | Window | 適用 |
+|---|---|---|---|
+| **Global IP**（外層） | ASP.NET Core `AddRateLimiter` PartitionedRateLimiter | 60 s / 100 req | 每個 endpoint 都套；擋 abuse |
+| **角色化 Per-Feature**（內層） | `RedisCreateShortLinkRateLimiter` (Lua INCR+EXPIRE) | Admin ∞ / PaidUser 5 min / FreeUser 1 h / Anon 1 h | 只套 `POST /api/links`；跨 instance 一致 |
+
+Anonymous 撞兩層；FreeUser/PaidUser/Admin 在角色層走自己 quota。
+
+## 三角色
+
+| Role | UUID | Create Quota |
 |---|---|---|
-| `admin` | `00000000-0000-0000-0000-000000000001` | 無限 |
+| `admin` | `00000000-0000-0000-0000-000000000001` | 無限（bypass） |
 | `free_user` | `...000002` | 1 / hour |
 | `paid_user` | `...000003` | 1 / 5 min |
 
-Rate limit state 走 Redis（Lua INCR + EXPIRE），跨 instance 一致。
-
 ## Cache 策略
 
-`HybridShortLinkCache` 單一實作：L1 = `IMemoryCache`，L2 = Redis。Redis 失敗自動 cooldown 30 秒，降級為 memory-only。
+`HybridShortLinkCache` 單一實作：L1 = `IMemoryCache`，L2 = Redis（JSON 序列化 `CachedShortLink(Id, OriginalUrl)`）。Redis 失敗自動 cooldown 30 秒，降級為 memory-only。
+
+## Observability 管線（P2）
+
+```mermaid
+graph LR
+    subgraph App
+        S[ASP.NET Core] -->|ActivitySource| OT[OpenTelemetry SDK]
+        H[HttpClient] -->|ActivitySource| OT
+        N[Npgsql] -->|ActivitySource| OT
+        L[Serilog Logger] -->|Sink| OL[Serilog.Sinks.OpenTelemetry]
+    end
+    OT -->|OTLP HTTP traces| Seq[(Seq)]
+    OL -->|OTLP HTTP logs| Seq
+```
+
+所有 unhandled exception → `GlobalExceptionMiddleware` → RFC 7807 ProblemDetails 含 `traceId`（Activity.Current.Id）。Seq 內可用 traceId 串連 log+trace。
+
+## Health Checks
+
+| Path | Tags | 內容 |
+|---|---|---|
+| `/health` | (all) | 全部 + `entries` 細節 |
+| `/health/live` | none | 純存活，無依賴 |
+| `/health/ready` | `ready` | Postgres + Redis 連線檢查 |
+
+JSON response 含每個 check 的 `status` / `duration` / `description` / `tags`。

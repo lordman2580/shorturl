@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.10
+version: 1.20
 ---
 
 # Packages
@@ -41,7 +41,18 @@ version: 1.10
 | FluentValidation.AspNetCore | 11.3.0 | endpoint filter 整合 |
 | Serilog.AspNetCore | 9.0.0 | structured logging |
 | Serilog.Sinks.Console | 6.0.0 | console sink |
-| Microsoft.Extensions.Diagnostics.HealthChecks | 9.0.0 | `/health` |
+| Serilog.Sinks.OpenTelemetry | 4.1.1 | P2 — Serilog logs 走 OTLP 到 Seq |
+| Serilog.Enrichers.Environment | 3.0.1 | P2 — MachineName enricher |
+| Serilog.Enrichers.Process | 3.0.0 | P2 — ProcessId enricher |
+| Serilog.Enrichers.Thread | 4.0.0 | P2 — ThreadId enricher |
+| Microsoft.Extensions.Diagnostics.HealthChecks | 9.0.0 | `/health` framework |
+| AspNetCore.HealthChecks.NpgSql | 9.0.0 | P2 — Postgres health check |
+| AspNetCore.HealthChecks.Redis | 9.0.0 | P2 — Redis health check |
+| OpenTelemetry.Extensions.Hosting | 1.10.0 | P2 — OTel SDK host integration |
+| OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.10.0 | P2 — OTLP HTTP exporter |
+| OpenTelemetry.Instrumentation.AspNetCore | 1.10.1 | P2 — ASP.NET Core ActivitySource |
+| OpenTelemetry.Instrumentation.Http | 1.10.0 | P2 — HttpClient ActivitySource |
+| Npgsql.OpenTelemetry | 9.0.2 | P2 — Npgsql ActivitySource discovery |
 
 ### Test Projects
 | Package | Version | 用途 |

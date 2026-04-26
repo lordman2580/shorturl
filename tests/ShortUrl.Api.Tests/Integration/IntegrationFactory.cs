@@ -62,7 +62,9 @@ public sealed class IntegrationFactory : WebApplicationFactory<Program>, IAsyncL
                 ["Auth:SigningKey"] = Convert.ToBase64String(new byte[32]),
                 ["Auth:GoogleClientId"] = "test",
                 ["Auth:GoogleClientSecret"] = "test",
-                ["Secrets:RequireEncryption"] = "false"
+                ["Secrets:RequireEncryption"] = "false",
+                ["Observability:Enabled"] = "false",
+                ["RateLimit:GlobalIp:Enabled"] = "false"
             });
         });
 

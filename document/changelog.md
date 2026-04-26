@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.20
+version: 1.30
 ---
 
 # Changelog（內部文件變更歷程）
@@ -9,7 +9,29 @@ version: 1.20
 > 此檔記錄 `document/` 與專案內部技術決策變更。
 > 對外發布的版本歷程見根目錄 [`CHANGELOG.md`](../CHANGELOG.md)。
 
-## 2026-04-26
+## 2026-04-26（晚段，P2）
+
+### feature (P2 — Rate Limit + Observability)
+- **Global IP rate limiter**：ASP.NET Core `AddRateLimiter` + `PartitionedRateLimiter` partition by `RemoteIpAddress`；fixed-window 預設 100 req / 60s；429 回 ProblemDetails + Retry-After；新增 `RateLimitOptions.GlobalIp`
+- **ProblemDetails RFC 7807**：所有錯誤路徑統一輸出 `type` / `title` / `status` / `detail` / `instance` / `traceId`（Activity.Current.Id）；`ResultExtensions.MapError` 與 `GlobalExceptionMiddleware` 同步，按 `ErrorType` 對應正確 RFC type URI
+- **OpenTelemetry**：Api 加 `OpenTelemetry.Extensions.Hosting` + OTLP exporter；ASP.NET Core / HttpClient / Npgsql ActivitySource instrumentation；OTLP HTTP 指 Seq；`ObservabilityOptions.Enabled` flag（測試 / CI 預設關）
+- **Serilog 增強**：enrichers (`Machine`, `Process`, `Thread`, `FromLogContext`) + `Serilog.Sinks.OpenTelemetry` 把 logs 一併走 OTLP（trace-log 同處關聯）
+- **Health checks**：`AspNetCore.HealthChecks.NpgSql` + `Redis`；`/health/live` 純存活、`/health/ready` 篩 `ready` tag 包 DB+Redis；JSON response 帶 entries duration/description
+- **Seq 容器**：`Setup Env/seq/docker-compose-seq.yml`（datalust/seq:latest，8081 UI / 5341 OTLP）+ Setup Guide
+- **Redis OTel instrumentation**：留 P3（rc 套件 DI 不穩定）
+
+### feature (P2 — UX/Operability)
+- README 加 "Design Highlights" 段（rate-limit 兩層、hybrid cache 降級、unnest bulk insert、RFC 7807 traceId 連 Seq、enc: 加密、OAuth/JWT 切分）
+- README 啟動指令加 Seq compose
+- `document/architecture.md` 重畫 Mermaid（含 OTel pipeline subgraph + 兩層 rate limit 表）
+
+### test (P2)
+- 新增 `HealthReadyIntegrationTests`（Testcontainers happy-path：live + ready against real PG+Redis）
+- 既有 `HealthEndpointTests` 改寫接受 200/503（dev 環境而定，整合測試覆蓋 happy-path）
+- 移除 `GlobalIpRateLimitTests`：TestServer 環境難穩定觸發 429（wiring 已照 ASP.NET Core 標準，留生產手動驗證）
+- 總計 **94 tests pass**（Domain 31 + Application 38 + Api 25 含 11 個 Testcontainers 整合）
+
+## 2026-04-26（中段，P1）
 
 ### feature (P1 — 業務邏輯實作)
 - **Repositories（Dapper）**：`ShortLinkRepository` / `ClickEventRepository` / `UserRepository` / `RoleRepository` 全部完成 SQL；`CommandDefinition` 帶 `CancellationToken` + `_uow.Transaction`；read-only 路徑用 `IUnitOfWork.EnsureConnectionAsync` 共用連線

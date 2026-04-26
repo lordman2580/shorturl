@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
@@ -18,8 +20,17 @@ public static class ApiServiceCollectionExtensions
 
         services.AddHttpContextAccessor();
         services.AddProblemDetails();
-        services.AddHealthChecks();
         services.AddEndpointsApiExplorer();
+
+        // Health checks — DB + Redis tagged "ready" so /health/ready can fail
+        // when a backing store is down without taking /health/live offline.
+        var dbConn = config.GetSection(DatabaseOptions.Section)["ConnectionString"] ?? string.Empty;
+        var redisConn = config.GetSection(RedisOptions.Section)["ConnectionString"] ?? string.Empty;
+        services.AddHealthChecks()
+            .AddNpgSql(dbConn, name: "postgres", tags: ["ready"])
+            .AddRedis(redisConn, name: "redis", tags: ["ready"]);
+
+        AddGlobalIpRateLimiter(services, config);
 
         services.AddEndpoints(typeof(ApiServiceCollectionExtensions).Assembly);
 
@@ -72,5 +83,54 @@ public static class ApiServiceCollectionExtensions
     {
         try { return Convert.FromBase64String(s); }
         catch (FormatException) { return null; }
+    }
+
+    /// <summary>
+    /// Global per-IP fixed-window rate limiter. Sits in front of every
+    /// endpoint as the abuse-protection layer; the role-based
+    /// `RedisCreateShortLinkRateLimiter` is the per-feature quota inside.
+    ///
+    /// 429 responses include a Retry-After header pointing to the window end.
+    /// </summary>
+    private static void AddGlobalIpRateLimiter(IServiceCollection services, IConfiguration config)
+    {
+        var limit = config.GetSection(RateLimitOptions.Section).Get<RateLimitOptions>() ?? new RateLimitOptions();
+        var ip = limit.GlobalIp;
+
+        services.AddRateLimiter(o =>
+        {
+            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.OnRejected = async (ctx, ct) =>
+            {
+                var retryAfter = TimeSpan.FromSeconds(ip.WindowSeconds);
+                ctx.HttpContext.Response.Headers.RetryAfter =
+                    ((int)retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+                ctx.HttpContext.Response.ContentType = "application/problem+json";
+                await ctx.HttpContext.Response.WriteAsync(
+                    "{\"type\":\"https://tools.ietf.org/html/rfc6585#section-4\"," +
+                    "\"title\":\"Too Many Requests\"," +
+                    "\"status\":429," +
+                    "\"detail\":\"Global IP rate limit exceeded.\"}",
+                    ct).ConfigureAwait(false);
+            };
+
+            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+            {
+                if (!ip.Enabled)
+                {
+                    return RateLimitPartition.GetNoLimiter("global-disabled");
+                }
+
+                var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = ip.PermitLimit,
+                    Window = TimeSpan.FromSeconds(ip.WindowSeconds),
+                    QueueLimit = ip.QueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    AutoReplenishment = true
+                });
+            });
+        });
     }
 }

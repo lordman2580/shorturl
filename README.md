@@ -32,7 +32,32 @@ Workers serves as the API Gateway in front of an Azure Container Apps origin.
 - **OAuth2 (Google) + JWT Bearer** — three roles: Admin / FreeUser / PaidUser
 - **Cloudflare Workers + Hono** — API gateway (TypeScript)
 - **Azure Container Apps** — origin runtime
-- **Serilog + OpenTelemetry** — observability (P2)
+- **Serilog + OpenTelemetry** + **Seq** — structured logging + OTLP traces (P2)
+
+## Design Highlights
+
+- **Two-layer rate limiting** — global per-IP fixed window (ASP.NET Core
+  `AddRateLimiter`) sits in front of every endpoint; per-feature role-based
+  Redis Lua INCR+EXPIRE inside `POST /api/links` keeps multi-instance
+  consistency.
+- **Single-class hybrid cache** — `HybridShortLinkCache` runs L1
+  (`IMemoryCache`) + L2 (Redis); on a Redis exception it enters a 30 s
+  cool-down and degrades to memory-only without throwing.
+- **Cache-aside with FK preserved** — cache stores
+  `CachedShortLink(Id, OriginalUrl)` so cache hits can still enqueue click
+  events without a DB round-trip.
+- **`unnest()` bulk insert** — click events flush in a single SQL statement
+  via PostgreSQL `unnest()` of six parallel arrays — no per-row
+  `ExecuteAsync` loop.
+- **RFC 7807 ProblemDetails** — every 4xx/5xx carries `type` URI + `title` +
+  `status` + `detail` + `instance` + `traceId` (Activity.Current.Id), so an
+  alert can be pivoted directly to its Seq trace.
+- **Encrypted configuration** — `enc:` prefix in `appsettings.json` is
+  decrypted at config-build time via AES-GCM; placeholders fail fast at
+  startup if secrets are missing.
+- **OAuth2 + JWT split** — Google OAuth handles first-time identity exchange
+  (one-shot); subsequent API calls use a self-signed HS256 JWT with `sub` /
+  `email` / `role` claims.
 
 ## Quick Start (本機)
 
@@ -40,12 +65,14 @@ Workers serves as the API Gateway in front of an Azure Container Apps origin.
    ```bash
    docker compose -f "C:/My Stuff/My Papper/Setup Env/postgres/docker-compose-postgres.yml" up -d
    docker compose -f "C:/My Stuff/My Papper/Setup Env/redis/docker-compose-redis.yml" up -d
+   docker compose -f "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml" up -d
    ```
 2. 設定 User Secrets：見 [`docs/secrets-setup.md`](docs/secrets-setup.md)
 3. 執行：
    ```bash
    dotnet run --project src/ShortUrl.Api
    ```
+4. 觀測：Seq UI `http://localhost:8081`
 
 ## Documentation
 
