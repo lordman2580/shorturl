@@ -1,0 +1,53 @@
+# .NET
+bin/
+obj/
+*.user
+*.userprefs
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.dotsettings
+*.dotsettings.user
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+# Secrets — 嚴禁進 git
+**/secrets.json
+**/appsettings.*.Local.json
+**/*.pfx
+**/*.key
+.user-secrets/
+*.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+seq-data/
+
+# Node (CF Workers)
+edge/cf-workers-gateway/node_modules/
+edge/cf-workers-gateway/dist/
+edge/cf-workers-gateway/.wrangler/
+edge/cf-workers-gateway/wrangler.toml.local
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# AI 工具產物（依 memory「開源專案的安全要求」）
+CLAUDE.md
+.claude/
+.aider*
+.cursorrules
+.cursor/
+
+# Husky local artifacts
+.husky/_/

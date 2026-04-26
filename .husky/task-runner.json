@@ -1,0 +1,24 @@
+{
+  "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+  "tasks": [
+    {
+      "name": "dotnet-format-staged",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": ["format", "ShortUrl.sln", "--include", "${staged}", "--no-restore"],
+      "include": ["**/*.cs"]
+    },
+    {
+      "name": "dotnet-build",
+      "group": "pre-push",
+      "command": "dotnet",
+      "args": ["build", "ShortUrl.sln", "--no-restore", "--nologo"]
+    },
+    {
+      "name": "dotnet-test",
+      "group": "pre-push",
+      "command": "dotnet",
+      "args": ["test", "ShortUrl.sln", "--no-build", "--nologo"]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore
+        run: dotnet restore ShortUrl.sln
+
+      - name: Build
+        run: dotnet build ShortUrl.sln --no-restore --configuration Release
+
+      - name: Format check
+        run: dotnet format ShortUrl.sln --verify-no-changes --no-restore
+
+      - name: Test
+        run: dotnet test ShortUrl.sln --no-build --configuration Release --verbosity normal
+
+  edge-build:
+    name: Edge (CF Workers) build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: edge/cf-workers-gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Type check
+        run: npm run typecheck --if-present
+
+      - name: Build
+        run: npm run build --if-present

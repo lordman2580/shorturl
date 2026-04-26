@@ -1,0 +1,19 @@
+name = "shorturl-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Non-secret variables — secrets go via `wrangler secret put`.
+[vars]
+ORIGIN_URL = "http://localhost:5000"
+JWT_ISSUER = "shorturl-api"
+JWT_AUDIENCE = "shorturl-web"
+
+# Required secrets (set with `wrangler secret put <name>`):
+#   JWT_SIGNING_KEY        # base64 32 bytes, same as origin Auth:SigningKey
+#   GATEWAY_SHARED_SECRET  # injected as X-Gateway-Secret header to origin
+
+# KV namespace for short-link lookup cache (P3, optional):
+# [[kv_namespaces]]
+# binding = "SHORTLINK_KV"
+# id = "<set after creation>"
