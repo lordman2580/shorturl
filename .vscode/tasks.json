@@ -1,0 +1,118 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "deps: up (postgres + redis + seq)",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-f",
+        "C:/My Stuff/My Papper/Setup Env/postgres/docker-compose-postgres.yml",
+        "-f",
+        "C:/My Stuff/My Papper/Setup Env/redis/docker-compose-redis.yml",
+        "-f",
+        "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml",
+        "up",
+        "-d"
+      ],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "deps: down",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-f",
+        "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml",
+        "down"
+      ],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "build",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/ShortUrl.sln",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary",
+        "--nologo"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "${workspaceFolder}/ShortUrl.sln",
+        "--nologo",
+        "--filter",
+        "FullyQualifiedName!~Integration"
+      ],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": "$msCompile",
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "test: integration (Testcontainers)",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "${workspaceFolder}/ShortUrl.sln",
+        "--nologo",
+        "--filter",
+        "FullyQualifiedName~Integration"
+      ],
+      "problemMatcher": "$msCompile",
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "watch: api",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "watch",
+        "--project",
+        "${workspaceFolder}/src/ShortUrl.Api",
+        "run"
+      ],
+      "isBackground": true,
+      "problemMatcher": "$msCompile",
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "format",
+      "type": "shell",
+      "command": "dotnet",
+      "args": ["format", "${workspaceFolder}/ShortUrl.sln"],
+      "problemMatcher": []
+    },
+    {
+      "label": "edge: typecheck",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "typecheck"],
+      "options": { "cwd": "${workspaceFolder}/edge/cf-workers-gateway" },
+      "problemMatcher": "$tsc"
+    },
+    {
+      "label": "edge: dev (wrangler)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev"],
+      "options": { "cwd": "${workspaceFolder}/edge/cf-workers-gateway" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}

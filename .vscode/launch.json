@@ -1,0 +1,75 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API: launch (http)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/ShortUrl.Api/bin/Debug/net9.0/ShortUrl.Api.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/ShortUrl.Api",
+      "stopAtEntry": false,
+      "console": "internalConsole",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5125"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
+        "uriFormat": "%s/health"
+      },
+      "sourceFileMap": {
+        "/Views": "${workspaceFolder}/Views"
+      }
+    },
+    {
+      "name": "API: launch (https)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/ShortUrl.Api/bin/Debug/net9.0/ShortUrl.Api.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/ShortUrl.Api",
+      "stopAtEntry": false,
+      "console": "internalConsole",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "https://localhost:7218;http://localhost:5125"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
+        "uriFormat": "%s/health"
+      }
+    },
+    {
+      "name": "API: launch + deps up",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "deps: up (postgres + redis + seq)",
+      "program": "${workspaceFolder}/src/ShortUrl.Api/bin/Debug/net9.0/ShortUrl.Api.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/ShortUrl.Api",
+      "stopAtEntry": false,
+      "console": "internalConsole",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5125"
+      }
+    },
+    {
+      "name": "API: attach to dotnet watch",
+      "type": "coreclr",
+      "request": "attach"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Stack: deps + API",
+      "configurations": ["API: launch + deps up"],
+      "stopAll": true
+    }
+  ]
+}
