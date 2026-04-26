@@ -13,7 +13,14 @@ JWT_AUDIENCE = "shorturl-web"
 #   JWT_SIGNING_KEY        # base64 32 bytes, same as origin Auth:SigningKey
 #   GATEWAY_SHARED_SECRET  # injected as X-Gateway-Secret header to origin
 
-# KV namespace for short-link lookup cache (P3, optional):
+# Optional KV namespace for the redirect hot-path cache.
+# Once enabled, GET /{code} hits KV first and skips the origin on cache hits.
+# Steps:
+#   1. wrangler kv:namespace create SHORTLINK_KV
+#   2. paste the returned `id` below
+#   3. uncomment both lines
+#   4. wrangler deploy
+#
 # [[kv_namespaces]]
 # binding = "SHORTLINK_KV"
-# id = "<set after creation>"
+# id = "<paste id from step 1>"
