@@ -23,8 +23,10 @@ public static class ApiServiceCollectionExtensions
         services.AddEndpointsApiExplorer();
 
         // OpenAPI document — exposes /openapi/v1.json for Scalar / Swagger / curl.
-        // JWT bearer is described as a security scheme so manual testers can
-        // paste a token in the UI's "Authorize" panel and hit protected routes.
+        // JWT bearer is described as a security scheme AND set as a document-level
+        // requirement so Scalar attaches the token to *every* request — even
+        // anonymous-allowed endpoints (e.g. POST /api/links) where the token still
+        // matters for role-based rate limiting.
         services.AddOpenApi(options =>
         {
             options.AddDocumentTransformer((doc, _, _) =>
@@ -36,13 +38,29 @@ public static class ApiServiceCollectionExtensions
                     Description = "Short URL service with hybrid cache, role-based rate limit, and OAuth2 + JWT auth."
                 };
                 doc.Components ??= new Microsoft.OpenApi.Models.OpenApiComponents();
-                doc.Components.SecuritySchemes["Bearer"] = new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                var bearerScheme = new Microsoft.OpenApi.Models.OpenApiSecurityScheme
                 {
                     Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
                     Scheme = "bearer",
                     BearerFormat = "JWT",
                     Description = "Paste the JWT issued by /auth/google/callback (or a self-minted HS256 token)."
                 };
+                doc.Components.SecuritySchemes["Bearer"] = bearerScheme;
+
+                // Global security: Scalar will auto-attach the bearer header to
+                // every request once the user authorises in the UI panel.
+                doc.SecurityRequirements ??= new List<Microsoft.OpenApi.Models.OpenApiSecurityRequirement>();
+                doc.SecurityRequirements.Add(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+                {
+                    [new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                    {
+                        Reference = new Microsoft.OpenApi.Models.OpenApiReference
+                        {
+                            Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
+                            Id = "Bearer"
+                        }
+                    }] = Array.Empty<string>()
+                });
                 return Task.CompletedTask;
             });
         });
