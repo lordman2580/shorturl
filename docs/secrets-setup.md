@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.00
+version: 1.10
 ---
 
 # Secrets Setup
@@ -71,3 +71,33 @@ $env:SHORTURL_SECRET_KEY = "<base64 32 bytes>"
 ## 4. 啟動驗證
 
 `SecretsStartupValidator`（`IHostedService`）在啟動時掃描所有 `IOptions<T>`，若發現 `__SET_VIA_USER_SECRETS__` 殘留會立即終止程序，避免 prod 帶 placeholder 上線。
+
+## 5. 本機啟動指令注意事項
+
+User Secrets **僅在 Development 環境自動載入**。`dotnet run` 預設讀 `Properties/launchSettings.json`，其中已設 `ASPNETCORE_ENVIRONMENT=Development`。
+
+### ⚠️ 陷阱：`--no-launch-profile`
+
+```bash
+# ❌ 錯誤：略過 launchSettings → 環境預設 Production → 不載 User Secrets
+#    → DbUp / 各 Options 拿到的是 placeholder「__SET_VIA_USER_SECRETS__」
+#    → NpgsqlConnectionStringBuilder 解析失敗 / SecretsStartupValidator FailFast
+dotnet run --project src/ShortUrl.Api --no-launch-profile
+
+# ✅ 正確（任一）：
+dotnet run --project src/ShortUrl.Api                                    # 走 launchSettings
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/ShortUrl.Api --no-launch-profile
+```
+
+### 推薦的本機啟動
+
+```bash
+# bash / WSL
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/ShortUrl.Api
+
+# PowerShell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project src/ShortUrl.Api
+```
+
+> 出現「Format of the initialization string does not conform to specification starting at index 0」時，第一順位檢查環境變數，第二順位檢查 User Secrets 是否已 set。

@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.00
+version: 1.10
 ---
 
 # Changelog（內部文件變更歷程）
@@ -10,6 +10,13 @@ version: 1.00
 > 對外發布的版本歷程見根目錄 [`CHANGELOG.md`](../CHANGELOG.md)。
 
 ## 2026-04-26
+
+### fix（docs）
+- `docs/secrets-setup.md` 新增 §5「本機啟動指令注意事項」(v1.00 → v1.10)
+  - 記錄 `dotnet run --no-launch-profile` 不會自動載 User Secrets 的陷阱（環境預設 Production）
+  - DbUp 驗收時實際踩到：連線字串解析為 placeholder `__SET_VIA_USER_SECRETS__`
+  - 列出推薦的本機啟動指令 + 錯誤訊息 troubleshooting 順序
+- DbUp 驗收完成：5 scripts 一次跑完、roles 三筆 seed 正確、idempotency 通過
 
 ### docs
 - 初始化 `document/` 資料夾，建立 7 份基礎技術文件：
