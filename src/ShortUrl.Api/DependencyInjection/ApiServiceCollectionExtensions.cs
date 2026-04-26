@@ -24,11 +24,17 @@ public static class ApiServiceCollectionExtensions
 
         // Health checks — DB + Redis tagged "ready" so /health/ready can fail
         // when a backing store is down without taking /health/live offline.
-        var dbConn = config.GetSection(DatabaseOptions.Section)["ConnectionString"] ?? string.Empty;
-        var redisConn = config.GetSection(RedisOptions.Section)["ConnectionString"] ?? string.Empty;
+        // Connection strings resolved via DI at runtime so test factories
+        // overriding configuration after AddApi() registration still work.
         services.AddHealthChecks()
-            .AddNpgSql(dbConn, name: "postgres", tags: ["ready"])
-            .AddRedis(redisConn, name: "redis", tags: ["ready"]);
+            .AddNpgSql(
+                sp => sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString,
+                name: "postgres",
+                tags: ["ready"])
+            .AddRedis(
+                sp => sp.GetRequiredService<IOptions<RedisOptions>>().Value.ConnectionString,
+                name: "redis",
+                tags: ["ready"]);
 
         AddGlobalIpRateLimiter(services, config);
 
