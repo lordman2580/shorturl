@@ -42,3 +42,7 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:${{ matrix.language }}"
+          # Private repo without GitHub Advanced Security can't accept SARIF
+          # uploads. Analysis still runs and findings appear in workflow log.
+          # Switch to default (always) once the repo goes public.
+          upload: never
