@@ -1,3 +1,4 @@
+using ShortUrl.Api.Endpoints;
 using ShortUrl.Api.Filters;
 using ShortUrl.Application.ShortLinks.Create;
 
@@ -16,9 +17,22 @@ public sealed class CreateShortLinkEndpoint : IEndpoint
     private static async Task<IResult> Handle(
         CreateShortLinkCommand command,
         ICreateShortLinkService service,
+        HttpContext http,
         CancellationToken ct)
     {
         var result = await service.CreateAsync(command, ct);
-        return result.ToCreatedResult("/{0}", v => v.Code);
+        if (!result.IsSuccess)
+        {
+            return result.ToHttpResult();
+        }
+
+        // Project to a response that carries the absolute short URL. Building
+        // it from HttpRequest keeps the service HTTP-agnostic; for prod behind
+        // a reverse proxy / CF Workers, wire UseForwardedHeaders so Host
+        // reflects the public domain rather than the origin.
+        var value = result.Value!;
+        var absolute = $"{http.Request.Scheme}://{http.Request.Host}/{value.Code}";
+        var enriched = value with { ShortUrl = absolute };
+        return Results.Created(absolute, enriched);
     }
 }

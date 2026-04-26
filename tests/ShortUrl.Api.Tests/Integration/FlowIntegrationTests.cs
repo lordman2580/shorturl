@@ -26,6 +26,15 @@ public class FlowIntegrationTests : IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
+    private static string CodeFromLocation(HttpResponseMessage response)
+    {
+        // Location is now an absolute URL (http://localhost:NNN/code) — strip the path.
+        var loc = response.Headers.Location;
+        loc.Should().NotBeNull();
+        var path = loc!.IsAbsoluteUri ? loc.AbsolutePath : loc.OriginalString;
+        return path.TrimStart('/');
+    }
+
     [Fact]
     public async Task CreateThenRedirect_Roundtrip()
     {
@@ -37,10 +46,7 @@ public class FlowIntegrationTests : IAsyncLifetime
             new Uri("/api/links", UriKind.Relative),
             new { OriginalUrl = "https://example.com/round" });
         create.StatusCode.Should().Be(HttpStatusCode.Created);
-
-        var location = create.Headers.Location?.OriginalString;
-        location.Should().NotBeNullOrWhiteSpace();
-        var code = location!.TrimStart('/');
+        var code = CodeFromLocation(create);
 
         var redirect = await anon.GetAsync(new Uri($"/{code}", UriKind.Relative));
         redirect.StatusCode.Should().Be(HttpStatusCode.Redirect);
@@ -57,7 +63,7 @@ public class FlowIntegrationTests : IAsyncLifetime
             new Uri("/api/links", UriKind.Relative),
             new { OriginalUrl = "https://example.com/stats" });
         create.StatusCode.Should().Be(HttpStatusCode.Created);
-        var code = create.Headers.Location!.OriginalString.TrimStart('/');
+        var code = CodeFromLocation(create);
 
         var stats = await auth.GetAsync(new Uri($"/api/links/{code}/stats", UriKind.Relative));
         stats.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -73,7 +79,7 @@ public class FlowIntegrationTests : IAsyncLifetime
         var create = await ownerClient.PostAsJsonAsync(
             new Uri("/api/links", UriKind.Relative),
             new { OriginalUrl = "https://example.com/private" });
-        var code = create.Headers.Location!.OriginalString.TrimStart('/');
+        var code = CodeFromLocation(create);
 
         var probe = await stranger.GetAsync(new Uri($"/api/links/{code}/stats", UriKind.Relative));
         probe.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -89,7 +95,7 @@ public class FlowIntegrationTests : IAsyncLifetime
         var create = await auth.PostAsJsonAsync(
             new Uri("/api/links", UriKind.Relative),
             new { OriginalUrl = "https://example.com/del" });
-        var code = create.Headers.Location!.OriginalString.TrimStart('/');
+        var code = CodeFromLocation(create);
 
         var del = await auth.DeleteAsync(new Uri($"/api/links/{code}", UriKind.Relative));
         del.StatusCode.Should().Be(HttpStatusCode.NoContent);
