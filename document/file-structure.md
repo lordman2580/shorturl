@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.00
+version: 1.10
 ---
 
 # File Structure
@@ -15,9 +15,11 @@ ShortUrl/
 ├── .config/
 │   └── dotnet-tools.json                      # Husky 本地工具
 ├── .husky/                                    # Git hooks
-│   ├── pre-commit                             # dotnet format
+│   ├── pre-commit                             # scan-secrets + dotnet format
 │   ├── pre-push                               # dotnet build + test
-│   └── task-runner.json
+│   ├── task-runner.json
+│   └── scripts/
+│       └── scan-secrets.sh                    # P1 secret-detection hook
 ├── .github/
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   ├── dependabot.yml                         # NuGet/npm/Actions 每週掃描
@@ -64,7 +66,7 @@ ShortUrl/
 │   │   │   ├── ShortCodeGenerator/
 │   │   │   └── Time/
 │   │   ├── Common/                            # Result / Error
-│   │   ├── ShortLinks/                        # Create / Redirect / Stats use cases
+│   │   ├── ShortLinks/                        # Create / Redirect / Stats / Delete use cases
 │   │   ├── Users/SignIn/                      # OAuth callback handler
 │   │   └── DependencyInjection/               # AddApplication()
 │   ├── ShortUrl.Infrastructure/
@@ -85,8 +87,8 @@ ShortUrl/
 │   │   └── DependencyInjection/               # AddInfrastructure(config)
 │   └── ShortUrl.Api/
 │       ├── Endpoints/                         # IEndpoint + auto-discovery
-│       │   ├── ShortLinks/                    # Create / Redirect / GetStats
-│       │   ├── Auth/                          # GoogleSignInCallback / Me
+│       │   ├── ShortLinks/                    # Create / Redirect / GetStats / Delete
+│       │   ├── Auth/                          # GoogleSignInLogin / GoogleSignInCallback / Me
 │       │   └── Health/
 │       ├── Filters/                           # ValidationFilter / CreateLinkRateLimitFilter
 │       ├── Middleware/                        # GlobalExceptionMiddleware
@@ -98,8 +100,9 @@ ShortUrl/
 │       └── appsettings*.json                  # placeholders only
 └── tests/
     ├── ShortUrl.Domain.Tests/                 # ShortCode / OriginalUrl / RoleConstants
-    ├── ShortUrl.Application.Tests/            # Result pattern
-    └── ShortUrl.Api.Tests/                    # WebApplicationFactory smoke
+    ├── ShortUrl.Application.Tests/            # Result + Validators + 全部 Service unit tests
+    └── ShortUrl.Api.Tests/                    # WebApplicationFactory smoke + Husky hook + Testcontainers integration
+        └── Integration/                       # IntegrationFactory + RateLimit / Flow integration tests
 ```
 
 > 外部服務 docker-compose 不放專案內，統一在 `C:/My Stuff/My Papper/Setup Env/{postgres,redis}/`。

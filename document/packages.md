@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.00
+version: 1.10
 ---
 
 # Packages
@@ -53,6 +53,9 @@ version: 1.00
 | NSubstitute | 5.3.0 | mock framework |
 | Microsoft.AspNetCore.Mvc.Testing | 9.0.0 | WebApplicationFactory |
 | coverlet.collector | 6.0.2 | code coverage |
+| Testcontainers | 4.1.0 | P1 整合測試的容器抽象層 |
+| Testcontainers.PostgreSql | 4.1.0 | P1 整合測試起 Postgres 容器 |
+| Testcontainers.Redis | 4.1.0 | P1 整合測試起 Redis 容器 |
 
 ### Tooling (.config/dotnet-tools.json)
 | Tool | Version | 用途 |

@@ -7,19 +7,25 @@ using ShortUrl.Infrastructure.Options;
 namespace ShortUrl.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Bounded channel buffer; on overflow, drops the oldest event and increments
-/// <see cref="DroppedCount"/> (P2 will expose as a metric).
+/// Bounded in-memory click event buffer. Channel uses
+/// <see cref="BoundedChannelFullMode.DropOldest"/> so the hot redirect path
+/// never blocks: when the buffer is full the oldest pending event is silently
+/// evicted. We approximate the eviction count by sampling
+/// <see cref="ChannelReader{T}.Count"/> before each write — when count equals
+/// capacity, this write is going to evict one. P2 will surface DroppedCount
+/// as a metric.
 /// </summary>
 public sealed class ChannelClickEventQueue : IClickEventQueue
 {
     private readonly Channel<ClickEvent> _channel;
-#pragma warning disable CS0649 // assigned via Interlocked in P1
+    private readonly int _capacity;
     private int _dropped;
-#pragma warning restore CS0649
 
     public ChannelClickEventQueue(IOptions<ClickFlushOptions> opts)
     {
-        _channel = Channel.CreateBounded<ClickEvent>(new BoundedChannelOptions(opts.Value.QueueCapacity)
+        ArgumentNullException.ThrowIfNull(opts);
+        _capacity = opts.Value.QueueCapacity;
+        _channel = Channel.CreateBounded<ClickEvent>(new BoundedChannelOptions(_capacity)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
@@ -30,8 +36,24 @@ public sealed class ChannelClickEventQueue : IClickEventQueue
     public int DroppedCount => Volatile.Read(ref _dropped);
 
     public bool TryEnqueue(ClickEvent evt)
-        => throw new NotImplementedException("P1");
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+
+        var willEvict = _channel.Reader.Count >= _capacity;
+
+        if (!_channel.Writer.TryWrite(evt))
+        {
+            // Only happens if the channel was completed.
+            return false;
+        }
+
+        if (willEvict)
+        {
+            Interlocked.Increment(ref _dropped);
+        }
+        return true;
+    }
 
     public IAsyncEnumerable<ClickEvent> ReadAllAsync(CancellationToken ct)
-        => throw new NotImplementedException("P1");
+        => _channel.Reader.ReadAllAsync(ct);
 }

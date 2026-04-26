@@ -2,6 +2,12 @@
   "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
   "tasks": [
     {
+      "name": "scan-secrets",
+      "group": "pre-commit",
+      "command": "sh",
+      "args": [".husky/scripts/scan-secrets.sh"]
+    },
+    {
       "name": "dotnet-format-staged",
       "group": "pre-commit",
       "command": "dotnet",

@@ -37,6 +37,12 @@ public sealed class DapperUnitOfWork : IUnitOfWork
 
     public DbTransaction? Transaction => _transaction;
 
+    public async Task EnsureConnectionAsync(CancellationToken ct)
+    {
+        EnsureNotDisposed();
+        _connection ??= await _factory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task BeginAsync(CancellationToken ct)
     {
         EnsureNotDisposed();

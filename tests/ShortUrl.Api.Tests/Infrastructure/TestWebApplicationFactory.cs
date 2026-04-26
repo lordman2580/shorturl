@@ -8,6 +8,8 @@ using ShortUrl.Application.Abstractions.Caching;
 using ShortUrl.Application.Abstractions.Messaging;
 using ShortUrl.Application.Abstractions.Persistence;
 using ShortUrl.Application.Abstractions.RateLimiting;
+using ShortUrl.Application.Abstractions.ShortCodeGenerator;
+using ShortUrl.Domain.ValueObjects;
 using ShortUrl.Infrastructure.BackgroundJobs;
 using StackExchange.Redis;
 
@@ -58,6 +60,18 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
             ReplaceWithSubstitute<IRoleRepository>(services);
             ReplaceWithSubstitute<IUnitOfWork>(services);
             ReplaceWithSubstitute<IDbConnectionFactory>(services);
+
+            // Generator: return a stable predictable code so create-flow smoke
+            // tests can assert on the response payload without standing up DB.
+            var genDescriptors = services.Where(d => d.ServiceType == typeof(IShortCodeGenerator)).ToList();
+            foreach (var d in genDescriptors) services.Remove(d);
+            services.AddSingleton<IShortCodeGenerator>(_ =>
+            {
+                var sub = Substitute.For<IShortCodeGenerator>();
+                sub.GenerateAsync(default!, default)
+                    .ReturnsForAnyArgs(Task.FromResult(ShortCode.FromBase62(1_000_000)));
+                return sub;
+            });
 
             // Drop the click flush BackgroundService so its NIE doesn't take the host down.
             var hosted = services

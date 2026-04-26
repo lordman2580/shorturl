@@ -1,13 +1,12 @@
 ---
 author: Yell Huang
 date: 2026-04-26
-version: 1.00
+version: 1.10
 ---
 
 # API Endpoints
 
-> P0 階段：業務 endpoint 回 **501 NotImplemented**（service throw NIE）。
-> P1 才補完 Request/Response schema 與 status code。以下是預期行為（P1 實裝目標）。
+> P1 完成。以下是實裝行為（單元 + Testcontainers 整合測試覆蓋）。
 
 ## Health
 
@@ -97,19 +96,28 @@ version: 1.00
 
 ---
 
-### DELETE /api/links/{code}（P1）
+### DELETE /api/links/{code}
 
-刪除自己的短網址（admin 可刪任何）。
+刪除自己的短網址（admin 可刪任何）。同步 invalidate cache。
+
+**Headers:**
+- `Authorization: Bearer <jwt>` (required)
 
 **Response:** `204 No Content`
+
+**Errors:**
+- `401` — 未認證
+- `403` — 非 owner 且非 admin
+- `404` — 短碼不存在
 
 ---
 
 ## Auth
 
-### GET /auth/google/login（P1）
+### GET /auth/google/login
 
-302 redirect 到 Google consent screen。
+觸發 OAuth2 challenge → 302 redirect 到 Google consent screen。
+完成後 Google 會 redirect 回 `/auth/google/callback`。
 
 ### GET /auth/google/callback
 

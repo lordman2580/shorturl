@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using ShortUrl.Application.ShortLinks.Create;
+using ShortUrl.Application.ShortLinks.Delete;
 using ShortUrl.Application.ShortLinks.Redirect;
 using ShortUrl.Application.ShortLinks.Stats;
 using ShortUrl.Application.Users.SignIn;
@@ -14,6 +15,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ICreateShortLinkService, CreateShortLinkService>();
         services.AddScoped<IRedirectService, RedirectService>();
         services.AddScoped<IStatsService, StatsService>();
+        services.AddScoped<IDeleteShortLinkService, DeleteShortLinkService>();
         services.AddScoped<IGoogleSignInService, GoogleSignInService>();
 
         services.AddValidatorsFromAssemblyContaining<CreateShortLinkValidator>();
