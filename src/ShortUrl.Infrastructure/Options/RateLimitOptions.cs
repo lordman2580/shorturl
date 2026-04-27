@@ -7,26 +7,52 @@ public sealed class RateLimitOptions
     public CreateShortLinkRateLimit CreateShortLink { get; init; } = new();
 
     /// <summary>
-    /// Global per-IP fixed-window guard. Applied via ASP.NET Core's built-in
-    /// <c>AddRateLimiter</c> in front of every endpoint. This is the
-    /// abuse-protection layer; the role-based <see cref="CreateShortLink"/>
-    /// limiter sits inside as the per-feature quota.
+    /// Global per-IP token-bucket guard. Applied via ASP.NET Core's built-in
+    /// <c>AddRateLimiter</c> in front of every endpoint as the strict abuse-protection
+    /// layer (default 30s / 1 request — see <see cref="GlobalIpRateLimit"/>). The
+    /// role-based <see cref="CreateShortLink"/> limiter sits inside as the
+    /// per-feature quota.
     /// </summary>
     public GlobalIpRateLimit GlobalIp { get; init; } = new();
 }
 
+/// <summary>
+/// Strict global rate limit. Token bucket (NOT fixed window) so the
+/// 30s replenishment period is rigidly enforced — a fixed window
+/// would allow 2 requests inside 1s at the window boundary, violating
+/// the "every request must be ≥30s apart" intent.
+///
+/// All IPs share the same algorithm; <see cref="BypassPaths"/> exempts
+/// liveness / readiness probes (otherwise Azure Container Apps health
+/// probes would trip the limit and force restart loops).
+/// </summary>
 public sealed class GlobalIpRateLimit
 {
-    public bool Enabled { get; init; } = true;
+    public bool Enabled { get; set; } = true;
 
-    /// <summary>Window in seconds (default 60).</summary>
-    public int WindowSeconds { get; init; } = 60;
+    /// <summary>Token bucket capacity (default 1 = same as TokensPerPeriod).</summary>
+    public int TokenLimit { get; set; } = 1;
 
-    /// <summary>Max requests per window per IP (default 100).</summary>
-    public int PermitLimit { get; init; } = 100;
+    /// <summary>Tokens added each <see cref="ReplenishmentPeriodSeconds"/>.</summary>
+    public int TokensPerPeriod { get; set; } = 1;
 
-    /// <summary>Queue depth (extra requests held briefly when bucket fills).</summary>
-    public int QueueLimit { get; init; }
+    /// <summary>Replenishment period in seconds (default 30 — strict).</summary>
+    public int ReplenishmentPeriodSeconds { get; set; } = 30;
+
+    /// <summary>Queue depth (extra requests held when bucket empty). 0 = no queue, immediate 429.</summary>
+    public int QueueLimit { get; set; }
+
+    /// <summary>
+    /// Paths that bypass the limiter entirely.
+    /// - Entries ending with <c>/</c> are PREFIX matches (e.g. <c>/auth/</c> covers all <c>/auth/*</c>).
+    /// - Other entries are exact matches.
+    ///
+    /// Defaults cover Azure Container Apps health probes plus the auth flows
+    /// (sign-in, refresh, logout, OAuth callback) — those have their own
+    /// security guards (token rotation, replay detection, OAuth state) and
+    /// don't fit the strict 30s/1 abuse model intended for <c>/api/links</c>.
+    /// </summary>
+    public string[] BypassPaths { get; set; } = ["/health/live", "/health/ready", "/auth/"];
 }
 
 public sealed class CreateShortLinkRateLimit

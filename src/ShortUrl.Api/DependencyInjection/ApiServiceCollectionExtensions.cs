@@ -80,6 +80,7 @@ public static class ApiServiceCollectionExtensions
                 tags: ["ready"]);
 
         AddGlobalIpRateLimiter(services, config);
+        AddCors(services, config);
 
         services.AddEndpoints(typeof(ApiServiceCollectionExtensions).Assembly);
 
@@ -135,23 +136,70 @@ public static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Global per-IP fixed-window rate limiter. Sits in front of every
-    /// endpoint as the abuse-protection layer; the role-based
-    /// `RedisCreateShortLinkRateLimiter` is the per-feature quota inside.
+    /// Global per-IP **token bucket** rate limiter (P3.6.0 — strict 30s/1 default).
+    /// Sits in front of every endpoint as the abuse-protection layer; the role-based
+    /// <c>RedisCreateShortLinkRateLimiter</c> is the per-feature quota inside.
     ///
-    /// 429 responses include a Retry-After header pointing to the window end.
+    /// Token bucket (not fixed window) is mandatory: fixed window would allow two
+    /// requests inside ~1s at the window boundary (end of window N + start of N+1),
+    /// violating the strict "≥30s between requests" guarantee.
+    ///
+    /// `BypassPaths` (default `/health/live`, `/health/ready`) skip the limiter so
+    /// Azure Container Apps health probes don't get throttled into a restart loop.
+    /// 429 responses carry a Retry-After header derived from the replenishment period.
+    ///
+    /// Options are read via <see cref="IOptionsMonitor{T}"/> so config overrides
+    /// applied AFTER service registration (e.g. WebApplicationFactory test
+    /// factories) are honoured at request time, not stale from startup.
     /// </summary>
+    /// <summary>
+    /// CORS policies (P3-Sec-04). Two named policies:
+    /// - <c>Public</c>: applied globally to anonymous endpoints. AllowAnyOrigin +
+    ///   DisallowCredentials (no cookies → CSRF moot). Suitable for demo public API.
+    /// - <c>OAuthCallback</c>: applied only to the OAuth callback path; allows the
+    ///   specific origins listed in config + AllowCredentials (cookie-bearing flow).
+    ///   Empty origin list = policy is unused (default for projects without a frontend).
+    /// </summary>
+    private static void AddCors(IServiceCollection services, IConfiguration config)
+    {
+        var corsOptions = config.GetSection(CorsOptions.Section).Get<CorsOptions>() ?? new CorsOptions();
+
+        services.AddCors(options =>
+        {
+            options.AddPolicy("Public", b =>
+            {
+                if (corsOptions.PublicAllowAnyOrigin)
+                {
+                    b.AllowAnyOrigin();
+                }
+                b.AllowAnyMethod()
+                 .AllowAnyHeader()
+                 .DisallowCredentials();
+            });
+
+            if (corsOptions.OAuthCallbackOrigins.Length > 0)
+            {
+                options.AddPolicy("OAuthCallback", b => b
+                    .WithOrigins(corsOptions.OAuthCallbackOrigins)
+                    .AllowCredentials()
+                    .AllowAnyHeader()
+                    .AllowAnyMethod());
+            }
+        });
+    }
+
     private static void AddGlobalIpRateLimiter(IServiceCollection services, IConfiguration config)
     {
-        var limit = config.GetSection(RateLimitOptions.Section).Get<RateLimitOptions>() ?? new RateLimitOptions();
-        var ip = limit.GlobalIp;
+        services.AddOptions<RateLimitOptions>().Bind(config.GetSection(RateLimitOptions.Section));
 
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.OnRejected = async (ctx, ct) =>
             {
-                var retryAfter = TimeSpan.FromSeconds(ip.WindowSeconds);
+                var monitor = ctx.HttpContext.RequestServices.GetRequiredService<IOptionsMonitor<RateLimitOptions>>();
+                var ip = monitor.CurrentValue.GlobalIp;
+                var retryAfter = TimeSpan.FromSeconds(ip.ReplenishmentPeriodSeconds);
                 ctx.HttpContext.Response.Headers.RetryAfter =
                     ((int)retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
                 ctx.HttpContext.Response.ContentType = "application/problem+json";
@@ -165,16 +213,39 @@ public static class ApiServiceCollectionExtensions
 
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
             {
+                var monitor = httpContext.RequestServices.GetRequiredService<IOptionsMonitor<RateLimitOptions>>();
+                var ip = monitor.CurrentValue.GlobalIp;
+
                 if (!ip.Enabled)
                 {
                     return RateLimitPartition.GetNoLimiter("global-disabled");
                 }
 
-                var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                // Bypass health probes + auth flows (and any operator-configured paths).
+                // Path entries ending in `/` are prefix matches (e.g. `/auth/` covers
+                // every `/auth/*` route); others are exact matches.
+                var path = httpContext.Request.Path.Value;
+                if (path is not null && ip.BypassPaths is { Length: > 0 } paths)
                 {
-                    PermitLimit = ip.PermitLimit,
-                    Window = TimeSpan.FromSeconds(ip.WindowSeconds),
+                    foreach (var p in paths)
+                    {
+                        var isPrefix = p.EndsWith('/');
+                        var match = isPrefix
+                            ? path.StartsWith(p, StringComparison.OrdinalIgnoreCase)
+                            : string.Equals(path, p, StringComparison.OrdinalIgnoreCase);
+                        if (match)
+                        {
+                            return RateLimitPartition.GetNoLimiter("global-bypass");
+                        }
+                    }
+                }
+
+                var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetTokenBucketLimiter(key, _ => new TokenBucketRateLimiterOptions
+                {
+                    TokenLimit = ip.TokenLimit,
+                    TokensPerPeriod = ip.TokensPerPeriod,
+                    ReplenishmentPeriod = TimeSpan.FromSeconds(ip.ReplenishmentPeriodSeconds),
                     QueueLimit = ip.QueueLimit,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                     AutoReplenishment = true

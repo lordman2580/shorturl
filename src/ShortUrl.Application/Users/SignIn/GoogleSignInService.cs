@@ -11,11 +11,16 @@ public sealed class GoogleSignInService : IGoogleSignInService
     private const string GoogleProvider = "google";
 
     private readonly IUserRepository _users;
+    private readonly IRefreshTokenRepository _refreshTokens;
     private readonly IJwtTokenGenerator _jwt;
 
-    public GoogleSignInService(IUserRepository users, IJwtTokenGenerator jwt)
+    public GoogleSignInService(
+        IUserRepository users,
+        IRefreshTokenRepository refreshTokens,
+        IJwtTokenGenerator jwt)
     {
         _users = users;
+        _refreshTokens = refreshTokens;
         _jwt = jwt;
     }
 
@@ -46,7 +51,17 @@ public sealed class GoogleSignInService : IGoogleSignInService
             return Error.Unexpected("Auth.UnknownRole", "User role unrecognized.");
         }
 
-        var token = _jwt.Generate(user.Id, user.Email, role);
-        return new GoogleSignInResult(token.AccessToken, token.ExpiresAt, RoleConstants.NameOf(role));
+        var access = _jwt.Generate(user.Id, user.Email, role);
+
+        // P3-Sec-09: pair the short-lived access token with a rotating refresh token.
+        // Refresh lifetime is owned by the repository (Auth:RefreshTokenLifetimeSeconds).
+        var refresh = await _refreshTokens.IssueAsync(user.Id, ct).ConfigureAwait(false);
+
+        return new GoogleSignInResult(
+            access.AccessToken,
+            access.ExpiresAt,
+            RoleConstants.NameOf(role),
+            refresh.PlainToken,
+            refresh.ExpiresAt);
     }
 }

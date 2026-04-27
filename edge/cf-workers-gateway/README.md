@@ -33,40 +33,116 @@ or generate short codes — it's a thin filter in front of origin.
 | `GET /auth/me` | required | Origin enforces; we just proxy |
 
 All proxied requests get an `X-Gateway-Secret` header so the origin can
-reject direct-from-internet traffic.
+reject direct-from-internet traffic. The origin-side validation lands in
+P3.6.1 (see Obsidian Repo `ShortUrl/13-Checkpoint-P3.md`).
 
 ## Develop
 
 ```bash
 cd edge/cf-workers-gateway
 npm install
-npm run dev          # wrangler dev (local CF Worker simulation)
+npm run dev          # wrangler dev (local CF Worker simulation, hits localhost origin)
 npm run typecheck    # tsc --noEmit
 ```
 
-## Configure secrets
+## Deploy to production
 
-```bash
-wrangler secret put JWT_SIGNING_KEY        # base64 32 bytes (same as origin Auth:SigningKey)
-wrangler secret put GATEWAY_SHARED_SECRET  # any random string; must match origin's expected value
+### Prerequisites
+- Cloudflare account (free tier OK)
+- `wrangler login` once (`npx wrangler login`)
+- Origin already deployed — you need its FQDN from `bicep` output (`originFqdn`)
+
+### Step 1 — Update `wrangler.toml`
+
+Edit the `[env.production.vars]` block:
+
+```toml
+[env.production.vars]
+ORIGIN_URL = "https://shorturl-api.<env-id>.<region>.azurecontainerapps.io"
+JWT_ISSUER = "shorturl-api"
+JWT_AUDIENCE = "shorturl-web"
 ```
 
-## Enable the redirect cache (optional)
+> `JWT_ISSUER` / `JWT_AUDIENCE` must match the values used when signing JWTs at origin
+> (`Auth:Issuer` / `Auth:Audience` in the bicep parameters).
+
+### Step 2 — Set secrets (production env)
 
 ```bash
-wrangler kv:namespace create SHORTLINK_KV
-# Copy the returned `id` and paste into wrangler.toml under [[kv_namespaces]]
-wrangler deploy
+# JWT signing key — MUST be the same base64 string as origin's Auth:SigningKey
+npm run secret:put:prod JWT_SIGNING_KEY
+
+# Gateway shared secret — MUST be the same string as bicep's `gatewaySecret` parameter
+# (and origin reads it as `Auth:GatewaySecret`)
+npm run secret:put:prod GATEWAY_SHARED_SECRET
+```
+
+Each command opens a hidden prompt — paste the value, hit enter.
+
+> **Mismatched values silently break things**:
+> - JWT signing key mismatch → all authenticated requests get 401 from origin
+> - Gateway secret mismatch → all proxied requests get 403 from origin (after P3.6.1 lands)
+
+### Step 3 — Deploy
+
+```bash
+npm run deploy:prod
+```
+
+Wrangler prints the deployed URL like
+`https://shorturl-gateway-prod.<your-account>.workers.dev`. That's your **public entry point**.
+
+### Step 4 — Verify
+
+```bash
+GATEWAY=https://shorturl-gateway-prod.<your-account>.workers.dev
+
+# Should reply { "status": "ok" }
+curl $GATEWAY/health
+
+# Should hit origin and return 200 / 503 depending on backing services
+curl $GATEWAY/health/live
+
+# Direct origin should be unreachable without GATEWAY_SHARED_SECRET (after P3.6.1)
+curl https://shorturl-api.<env>.<region>.azurecontainerapps.io/health/live  # currently still works; locked down in P3.6.1
+```
+
+### Step 5 — Custom domain (P3.5)
+
+Once verified, attach a custom domain via the Cloudflare dashboard:
+**Workers & Pages → shorturl-gateway-prod → Settings → Triggers → Custom Domains**.
+Add `shorturl.<your-domain>`. CF handles DNS + TLS automatically (must be a CF-managed domain).
+
+Full DNS walkthrough: Obsidian Repo `ShortUrl/13-Checkpoint-P3.md` §P3.5.
+
+## Optional: redirect cache (KV)
+
+GET /{code} hot path can hit Workers KV before reaching origin:
+
+```bash
+wrangler kv:namespace create SHORTLINK_KV --env production
+# Copy the returned `id` into wrangler.toml under [[env.production.kv_namespaces]]
+npm run deploy:prod
 ```
 
 KV TTL defaults to 5 minutes (`REDIRECT_TTL_SECONDS` in `src/cache.ts`).
 Short links are immutable so the only freshness concern is `DELETE`,
 bounded by the TTL.
 
-## Deploy
+## Manage / inspect
 
 ```bash
-npm run deploy
+# Tail logs (live)
+wrangler tail --env production
+
+# List secrets (names only — values stay sealed)
+wrangler secret list --env production
+
+# Rotate a secret
+npm run secret:put:prod JWT_SIGNING_KEY    # also rotate at origin in lockstep
+
+# Roll back a release
+wrangler rollback --env production
 ```
 
 ## Limitations
@@ -80,3 +156,10 @@ npm run deploy
   Objects require paid plan.
 - **Cookie-bearing flows**: `/auth/*` is a transparent proxy; the edge does
   not interpret cookies.
+
+## Related
+
+- [Origin deployment guide](../../docs/deploy-azure.md) — Azure Container Apps + Neon + Upstash
+- [Bicep parameter reference](../../deploy/azure/README.md)
+- Obsidian Repo `ShortUrl/06-CF-Gateway.md` — gateway design doc
+- Obsidian Repo `ShortUrl/13-Checkpoint-P3.md` — full deployment checkpoint

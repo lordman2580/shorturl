@@ -94,8 +94,17 @@ public sealed class RedisCreateShortLinkRateLimiter : ICreateShortLinkRateLimite
         }
         catch (RedisException ex)
         {
-            // Fail-open on Redis outage — better than locking everyone out.
-            _logger.LogWarning(ex, "Rate limiter Redis failure for key {Key}; allowing through.", key);
+            // Fail-open on Redis outage — better than locking everyone out (P3-Sec-06).
+            // BeginScope with `RedisFailure=true` is captured by Serilog (via the
+            // ASP.NET ILoggerFactory) as a structured property; the Seq alert rule
+            // pages on sustained Redis errors. Runbook lives in docs/operations.md.
+            using (_logger.BeginScope(new Dictionary<string, object> { ["RedisFailure"] = true }))
+            {
+                _logger.LogWarning(ex,
+                    "Rate limiter Redis failure for key {Key}; failing open. " +
+                    "If sustained, Seq alert fires on RedisFailure=true count > 5/5min.",
+                    key);
+            }
             return new RateLimitResult(Allowed: true, RetryAfter: null);
         }
     }

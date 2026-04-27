@@ -12,9 +12,16 @@ namespace ShortUrl.Application.Tests.Users.SignIn;
 public class GoogleSignInServiceTests
 {
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
+    private readonly IRefreshTokenRepository _refreshTokens = Substitute.For<IRefreshTokenRepository>();
     private readonly IJwtTokenGenerator _jwt = Substitute.For<IJwtTokenGenerator>();
 
-    private GoogleSignInService Build() => new(_users, _jwt);
+    public GoogleSignInServiceTests()
+    {
+        _refreshTokens.IssueAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(new IssuedRefreshToken("refresh-plain", DateTimeOffset.UtcNow.AddDays(30)));
+    }
+
+    private GoogleSignInService Build() => new(_users, _refreshTokens, _jwt);
 
     [Fact]
     public async Task EmptySubject_Returns_Unauthorized()

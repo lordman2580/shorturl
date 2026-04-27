@@ -3,24 +3,36 @@ main = "src/index.ts"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Non-secret variables — secrets go via `wrangler secret put`.
+# Default (no env) is dev-friendly: wired to localhost origin for `wrangler dev`.
 [vars]
 ORIGIN_URL = "http://localhost:5000"
 JWT_ISSUER = "shorturl-api"
 JWT_AUDIENCE = "shorturl-web"
 
-# Required secrets (set with `wrangler secret put <name>`):
+# ---- Production deployment ----
+# Deploy with: `npm run deploy:prod`  (= `wrangler deploy --env production`)
+# Set ORIGIN_URL to the FQDN that bicep outputs (deploy/azure/container-app.bicep `originFqdn`).
+[env.production]
+name = "shorturl-gateway-prod"
+
+[env.production.vars]
+ORIGIN_URL = "https://shorturl-api.<env-id>.<region>.azurecontainerapps.io"
+JWT_ISSUER = "shorturl-api"
+JWT_AUDIENCE = "shorturl-web"
+
+# Required secrets (set with `wrangler secret put <name> --env production`):
 #   JWT_SIGNING_KEY        # base64 32 bytes, same as origin Auth:SigningKey
 #   GATEWAY_SHARED_SECRET  # injected as X-Gateway-Secret header to origin
+#                          # MUST equal bicep `gatewaySecret` parameter value
 
 # Optional KV namespace for the redirect hot-path cache.
 # Once enabled, GET /{code} hits KV first and skips the origin on cache hits.
 # Steps:
-#   1. wrangler kv:namespace create SHORTLINK_KV
+#   1. wrangler kv:namespace create SHORTLINK_KV --env production
 #   2. paste the returned `id` below
-#   3. uncomment both lines
-#   4. wrangler deploy
+#   3. uncomment the [[env.production.kv_namespaces]] block
+#   4. npm run deploy:prod
 #
-# [[kv_namespaces]]
+# [[env.production.kv_namespaces]]
 # binding = "SHORTLINK_KV"
 # id = "<paste id from step 1>"

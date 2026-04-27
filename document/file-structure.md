@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
-date: 2026-04-26
-version: 1.10
+date: 2026-04-27
+version: 2.00
 ---
 
 # File Structure
@@ -96,13 +96,30 @@ ShortUrl/
 │       ├── Configuration/                     # AddEncryptedConfiguration
 │       ├── Startup/                           # RunMigrationsAsync extension
 │       ├── DependencyInjection/               # AddApi(config)
+│       ├── Middleware/                        # GlobalException / RequestBodySizeLimit / GatewaySecret / ForwardedHeadersExtensions  ← P3
+│       ├── Endpoints/Auth/                    # GoogleSignIn / Refresh / Logout / Me / DevSignIn (Dev only)  ← P3.6.9 / P4
 │       ├── Program.cs                         # 30 行內，零業務
-│       └── appsettings*.json                  # placeholders only
-└── tests/
-    ├── ShortUrl.Domain.Tests/                 # ShortCode / OriginalUrl / RoleConstants
-    ├── ShortUrl.Application.Tests/            # Result + Validators + 全部 Service unit tests
-    └── ShortUrl.Api.Tests/                    # WebApplicationFactory smoke + Husky hook + Testcontainers integration
-        └── Integration/                       # IntegrationFactory + RateLimit / Flow integration tests
+│       └── appsettings*.json                  # placeholders + appsettings.Production.json overlay (P3-Sec-03/05/09)
+├── tests/
+│   ├── ShortUrl.Domain.Tests/                 # ShortCode / OriginalUrl / RoleConstants
+│   ├── ShortUrl.Application.Tests/            # Result + Validators + Service unit tests + RefreshTokenServiceTests
+│   └── ShortUrl.Api.Tests/                    # WebApplicationFactory smoke + Husky + Testcontainers integration
+│       ├── Integration/                       # IntegrationFactory + Flow / RateLimit / Cors / SecurityHeaders / ForwardedHeaders / GatewaySecret / RequestSizeLimit / AllowedHosts / DevSignIn / RefreshTokenRepository
+│       └── RateLimiting/                      # RedisRateLimiterFailOpenTests
+├── web/                                       # P4 — Next.js 14 + React 18 + TypeScript frontend
+│   ├── app/                                   # globals.css / layout.tsx / page.tsx
+│   ├── components/                            # Shortener / GlyphQR / TweaksPanel / UserMenu / SignInModal
+│   ├── lib/                                   # types / url / api / auth (localStorage + devSignIn + signOutAndForget)
+│   ├── package.json                           # next 14.2.5 + react 18.3.1 (zero runtime deps beyond)
+│   └── README.md
+├── edge/cf-workers-gateway/                   # P3.1 — Cloudflare Workers gateway (Hono / TS)
+├── deploy/azure/                              # P3.2 — container-app.bicep + README
+├── docs/                                      # operator-facing guides
+│   ├── deploy-azure.md / cicd-setup.md / custom-domain-setup.md   ← P3.2 / P3.4 / P3.5
+│   └── secrets-setup.md / auth-setup.md
+├── .github/workflows/                         # ci.yml / codeql.yml / sonar.yml + deploy-azure.yml / deploy-cf-workers.yml
+├── Dockerfile + .dockerignore                 # P3.2 multi-stage (alpine, non-root)
+└── document/                                  # 本資料夾 — 內部技術文件
 ```
 
-> 外部服務 docker-compose 不放專案內，統一在 `C:/My Stuff/My Papper/Setup Env/{postgres,redis}/`。
+> 外部服務 docker-compose 不放專案內，統一在 `C:/My Stuff/My Papper/Setup Env/{postgres,redis,seq}/`。

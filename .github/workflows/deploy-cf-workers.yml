@@ -1,0 +1,57 @@
+name: Deploy gateway to Cloudflare Workers
+
+# Triggers on push to main when the edge gateway code changes,
+# or via manual dispatch for re-deploys (e.g. after rotating secrets).
+#
+# Required GitHub repository secrets:
+#   CLOUDFLARE_API_TOKEN     (Account-scoped token with "Workers Scripts: Edit" permission)
+#   CLOUDFLARE_ACCOUNT_ID    (Cloudflare account ID)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'edge/cf-workers-gateway/**'
+      - '.github/workflows/deploy-cf-workers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cf-workers
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Wrangler deploy
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: edge/cf-workers-gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: edge/cf-workers-gateway/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Deploy to production
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: edge/cf-workers-gateway
+          environment: production
+          # Secrets (JWT_SIGNING_KEY, GATEWAY_SHARED_SECRET) are set out-of-band via
+          # `wrangler secret put --env production` — NOT in this workflow file.
+          # See edge/cf-workers-gateway/README.md "Configure secrets" section.

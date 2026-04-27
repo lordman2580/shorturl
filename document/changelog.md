@@ -1,13 +1,57 @@
 ---
 author: Yell Huang
-date: 2026-04-26
-version: 1.30
+date: 2026-04-27
+version: 2.00
 ---
 
 # Changelog（內部文件變更歷程）
 
 > 此檔記錄 `document/` 與專案內部技術決策變更。
 > 對外發布的版本歷程見根目錄 [`CHANGELOG.md`](../CHANGELOG.md)。
+
+## 2026-04-27（P3 資安強化 + P4 Frontend + P5 部署 infra）
+
+### feature (P3 — 資安強化 9+1 項)
+
+- **Rate limit 改 token bucket 30s/1**（P3.6.0 強原則）— `TokenBucketRateLimiter` 取代 fixed window；avoid 邊界爆量；`/health/*` + `/auth/*` bypass（前綴匹配）；改用 `IOptionsMonitor<RateLimitOptions>` 讓 test factory PostConfigure 能 override
+- **`X-Gateway-Secret` middleware**（P3-Sec-01）— `GatewaySecretMiddleware` + `CryptographicOperations.FixedTimeEquals` 防 timing attack；`Auth:GatewaySecret` 空字串時 disable 作為 dev / pre-deploy off-switch
+- **`UseForwardedHeaders` + `KnownNetworks`**（P3-Sec-02）— `ProxyOptions` + `ForwardedHeadersExtensions`；CIDR string parser；`!IsDevelopment()` 才註冊；CF egress IP 透過 bicep ENV 注入
+- **`AllowedHosts` 改具體 domain**（P3-Sec-03）— Production overlay via `appsettings.Production.json` + bicep `allowedHosts` parameter
+- **CORS Public + OAuthCallback policies**（P3-Sec-04）— `CorsOptions` + `services.AddCors`；anonymous 公開 API 用 AllowAnyOrigin + DisallowCredentials
+- **Request size 4 KB**（P3-Sec-05）— `RequestBodySizeLimitMiddleware`（雙保險：Kestrel + middleware，TestServer 不套 Kestrel limit）
+- **Rate limiter fail-open + RedisFailure log**（P3-Sec-06）— `BeginScope { RedisFailure: true }` 進結構化 log；Seq alert 規則於部署時設定
+- **Security headers**（P3-Sec-07）— `NetEscapades.AspNetCore.SecurityHeaders` 1.0.0；DefaultSecurityHeaders + HSTS 1y + X-Frame-Options DENY + RemoveServerHeader
+- **HTTPS / HSTS**（P3-Sec-08）— bicep `ingress.allowInsecure=false`（IaC 層）+ app `UseHttpsRedirection`（Production only）
+- **JWT refresh token**（P3-Sec-09）— Migration `006_create_refresh_tokens.sql`；`IRefreshTokenRepository` + `RefreshTokenRepository`（Dapper + SHA-256 hash 不存 plaintext）；`RefreshTokenService` + endpoints `POST /auth/refresh` / `POST /auth/logout`；`GoogleSignInService` 改回傳 access + refresh；rotation 失敗（replay）觸發 `RevokeAllForUserAsync`
+
+### feature (P4 — Frontend Web)
+
+- **Next.js 14 + React 18 + TypeScript** 新建 `web/` 完整專案 — App Router + 嚴格 TS + zero runtime deps beyond next/react
+- **Claude Design 雙輪迭代** — v1 落地基礎設計；v2 收緊版面 + 加 UserMenu + 3-tab Sign-in modal（password / demo / google）
+- **`POST /auth/dev/sign-in`** 新 endpoint（Development only） — `DevSignInEndpoint`；upsert + 簽 access + 簽 refresh；`!IsDevelopment()` 回 404 不洩漏路由；專供 demo user 切換
+- **`/auth/*` bypass 全域 30s/1**（補丁）— 切換帳號 / refresh / OAuth round-trip 不該被 abuse 防護擋；BypassPaths 升級支援前綴匹配
+- **`web/lib/auth.ts`** localStorage（`shorturl-auth`）+ `devSignIn` / `signOutAndForget` / `authHeader`
+- **`web/lib/api.ts`** `createShortLink(url, auth?)` 帶 Bearer header
+
+### feature (P5 — 部署 infra)
+
+- **`Dockerfile` + `.dockerignore`** — multi-stage（SDK 9.0-alpine build → aspnet 9.0-alpine runtime）；非 root（USER app）；HEALTHCHECK
+- **`deploy/azure/container-app.bicep`** — secrets 全 `secretRef` / 三道 health probe / `allowInsecure: false` / HTTP-concurrency scale rule / GHCR registry support
+- **`docs/deploy-azure.md`** 7 步驟操作指南（Neon / Upstash / build → push → bicep apply → CF Workers wire → 驗證）
+- **`.github/workflows/deploy-azure.yml`** — OIDC federated credential + GHCR push + 動態 fetch CF IP ranges + bicep apply
+- **`.github/workflows/deploy-cf-workers.yml`** — `cloudflare/wrangler-action@v3` + `--env production`
+- **`docs/cicd-setup.md`** — Azure OIDC 設定步驟、GitHub Secrets 列表、first deploy、secret rotation
+- **`docs/custom-domain-setup.md`** — 自訂 domain DNS 7 步驟（CF site 加入 / Worker bind / 驗證 / 鎖 origin / OAuth callback / AllowedHosts / 公開 URL）
+- **CF Workers production env block** — `wrangler.toml` `[env.production]`；`npm run deploy:prod` / `secret:put:prod`
+- **修正命名一致性** — `GATEWAY_SECRET` / `GATEWAY_SHARED_SECRET` 三系統（worker / bicep / origin env）對齊
+
+### test
+- **Backend**：130 → 136 tests passed（+6 DevSignInTests）/ 1 skipped（AutoReplenishment Timer 在 TestServer 不穩，已 documented）/ 0 failed
+- **Frontend**：`npm run typecheck` + `npm run build` 全綠；6.99 kB / 94 kB First Load JS
+
+### refactor
+- **`init` → `set`** for `RateLimitOptions.GlobalIp` 各屬性 + `AuthOptions.GatewaySecret` — 讓測試 `PostConfigure<T>` 能在 binding 後 override（IOptionsMonitor + WithWebHostBuilder.ConfigureAppConfiguration 在父 IntegrationFactory 之上 layer 不可靠）
+- **`appsettings.json` Auth 加 `RefreshTokenLifetimeSeconds=2592000` + `GatewaySecret=""`**
 
 ## 2026-04-26（晚段，P2）
 

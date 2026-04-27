@@ -1,12 +1,30 @@
 ---
 author: Yell Huang
-date: 2026-04-26
-version: 1.10
+date: 2026-04-27
+version: 2.00
 ---
 
 # Architecture
 
-ShortUrl 採 Clean Architecture 四層 + 邊緣 Gateway 雙層架構，整合 OpenTelemetry 觀測管線（P2）。
+ShortUrl 採 Clean Architecture 四層 + 邊緣 Gateway 雙層 + 前端 Next.js 14 (`web/`) 架構，整合 OpenTelemetry 觀測管線（P2）+ P3 資安強化 9+1 項。
+
+## P3 / P4 後 Pipeline 順序
+
+```
+[Browser] ──▶ [Next.js 14 (web/)]
+                  │ fetch /api/* (Authorization: Bearer when signed-in)
+                  ▼
+              [CF Workers gateway] (JWT verify / 30s/1 in-isolate / X-Gateway-Secret 注入)
+                  ▼
+              [.NET 9 Origin] (Azure Container Apps, ingress allowInsecure:false)
+                  │  UseForwardedHeaders → SerilogRequestLogging → GlobalException →
+                  │  RequestBodySizeLimit (4KB) → SecurityHeaders (HSTS/X-Frame/CSP) →
+                  │  UseCors(Public) → GatewaySecretMiddleware → UseRateLimiter
+                  │  (TokenBucket 30s/1, /auth/* + /health/* bypass) → UseHttpsRedirection
+                  │  → Authn → Authz → Endpoints
+                  ▼
+              [Postgres (Neon)] + [Redis (Upstash)] + [Seq (OTLP)]
+```
 
 ## 系統架構
 

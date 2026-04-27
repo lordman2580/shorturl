@@ -33,6 +33,7 @@ Workers serves as the API Gateway in front of an Azure Container Apps origin.
 - **Cloudflare Workers + Hono** — API gateway (TypeScript)
 - **Azure Container Apps** — origin runtime
 - **Serilog + OpenTelemetry** + **Seq** — structured logging + OTLP traces (P2)
+- **Next.js 14 + React 18 + TypeScript** — frontend hero (`web/`)
 
 ## Design Highlights
 
@@ -68,17 +69,25 @@ Workers serves as the API Gateway in front of an Azure Container Apps origin.
    docker compose -f "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml" up -d
    ```
 2. 設定 User Secrets：見 [`docs/secrets-setup.md`](docs/secrets-setup.md)
-3. 執行：
+3. 執行 API：
    ```bash
    dotnet run --project src/ShortUrl.Api
    ```
-4. 觀測：Seq UI `http://localhost:8081`
+4. 執行 Web：
+   ```bash
+   cd web
+   cp .env.local.example .env.local
+   npm install
+   npm run dev               # http://localhost:3000
+   ```
+5. 觀測：Seq UI `http://localhost:8081`
 
 ## Documentation
 
 - [Secrets setup](docs/secrets-setup.md)
 - [OAuth setup](docs/auth-setup.md)
-- [Deploy to Azure](docs/deploy-azure.md)
+- [Deploy to Azure](docs/deploy-azure.md) · [CI/CD setup](docs/cicd-setup.md) · [Custom domain](docs/custom-domain-setup.md)
+- [Web frontend](web/README.md) — Next.js 14 + React 18 + TypeScript
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
 

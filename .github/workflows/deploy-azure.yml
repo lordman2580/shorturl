@@ -1,0 +1,140 @@
+name: Deploy origin to Azure
+
+# Triggers on a `v*` tag push (e.g. `v1.0.0`).
+# Builds + pushes a multi-arch image to GHCR, then runs the bicep deployment.
+#
+# Required GitHub repository secrets (Settings → Secrets and variables → Actions):
+#
+#   AZURE_CLIENT_ID         (OIDC federated credential — preferred over service principal secret)
+#   AZURE_TENANT_ID
+#   AZURE_SUBSCRIPTION_ID
+#   AZURE_RESOURCE_GROUP    (e.g. shorturl-rg)
+#
+#   DATABASE_CONNECTION_STRING       (Neon)
+#   REDIS_CONNECTION_STRING          (Upstash, with abortConnect=False)
+#   JWT_SIGNING_KEY                  (base64 32 bytes; SAME value as CF Workers JWT_SIGNING_KEY)
+#   GOOGLE_CLIENT_ID
+#   GOOGLE_CLIENT_SECRET
+#   GATEWAY_SECRET                   (base64; SAME value as CF Workers GATEWAY_SHARED_SECRET)
+#   SHORTURL_SECRET_KEY              (AES master, base64 32 bytes)
+#
+# Optional repository variables:
+#   ALLOWED_HOSTS                    (semicolon separated; defaults to repo var)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag to deploy (e.g. v1.0.0). Required for manual run.'
+        required: true
+
+permissions:
+  contents: read
+  packages: write   # GHCR push
+  id-token: write   # Azure OIDC
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false   # Don't interrupt a deploy mid-flight
+
+jobs:
+  build-and-push:
+    name: Build & push image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "value=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "value=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Compute image reference
+        id: meta
+        run: |
+          REPO_LC=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=ghcr.io/${REPO_LC}/shorturl-api:${{ steps.tag.outputs.value }}" >> $GITHUB_OUTPUT
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.image }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Bicep deploy
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id:       ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id:       ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Fetch Cloudflare egress IP ranges
+        id: cf
+        run: |
+          # P3-Sec-02: ForwardedHeaders KnownNetworks must list CF IPs only.
+          V4=$(curl -fsSL https://www.cloudflare.com/ips-v4/ | tr '\n' ',' | sed 's/,$//')
+          V6=$(curl -fsSL https://www.cloudflare.com/ips-v6/ | tr '\n' ',' | sed 's/,$//')
+          echo "v4=$V4" >> $GITHUB_OUTPUT
+          echo "v6=$V6" >> $GITHUB_OUTPUT
+
+      - name: Deploy bicep
+        uses: azure/arm-deploy@v2
+        with:
+          subscriptionId: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          resourceGroupName: ${{ secrets.AZURE_RESOURCE_GROUP }}
+          template: ./deploy/azure/container-app.bicep
+          parameters: >-
+            image=${{ needs.build-and-push.outputs.image }}
+            registryServer=ghcr.io
+            registryUsername=${{ github.actor }}
+            registryPassword=${{ secrets.GITHUB_TOKEN }}
+            databaseConnectionString=${{ secrets.DATABASE_CONNECTION_STRING }}
+            redisConnectionString=${{ secrets.REDIS_CONNECTION_STRING }}
+            jwtSigningKey=${{ secrets.JWT_SIGNING_KEY }}
+            googleClientId=${{ secrets.GOOGLE_CLIENT_ID }}
+            googleClientSecret=${{ secrets.GOOGLE_CLIENT_SECRET }}
+            gatewaySecret=${{ secrets.GATEWAY_SECRET }}
+            secretKey=${{ secrets.SHORTURL_SECRET_KEY }}
+            allowedHosts=${{ vars.ALLOWED_HOSTS || 'shorturl.example.com' }}
+            cfIpRangesV4=${{ steps.cf.outputs.v4 }}
+            cfIpRangesV6=${{ steps.cf.outputs.v6 }}
+          failOnStdErr: false
+
+      - name: Show deployment outputs
+        run: |
+          az deployment group show \
+            --resource-group ${{ secrets.AZURE_RESOURCE_GROUP }} \
+            --name container-app \
+            --query "properties.outputs" \
+            -o table || true

@@ -1,12 +1,12 @@
 ---
 author: Yell Huang
-date: 2026-04-26
-version: 1.10
+date: 2026-04-27
+version: 1.20
 ---
 
 # API Endpoints
 
-> P1 完成。以下是實裝行為（單元 + Testcontainers 整合測試覆蓋）。
+> P1 / P2 / P3 完成。以下是實裝行為（單元 + Testcontainers 整合測試覆蓋，136 tests pass）。
 
 ## Health
 
@@ -121,16 +121,83 @@ version: 1.10
 
 ### GET /auth/google/callback
 
-OAuth2 callback。第一次登入自動建立 `free_user`。
+OAuth2 callback。第一次登入自動建立 `free_user`。**P3.6.9 起回傳含 refresh token**。
 
 **Response (200):**
 ```jsonc
 {
-  "accessToken": "string",   // 自家簽發 JWT
+  "accessToken": "string",            // 自家簽發 JWT (HS256), 預設 1 hr (Production overlay 900s)
   "expiresAt": "string",
-  "role": "string"           // "admin" / "free_user" / "paid_user"
+  "role": "string",                   // "admin" / "free_user" / "paid_user"
+  "refreshToken": "string",           // 30 days, 可 rotate
+  "refreshTokenExpiresAt": "string"
 }
 ```
+
+### POST /auth/refresh
+
+用 refresh token rotate 出新的 access + refresh pair。舊 refresh token 即刻 revoke。
+
+**Body:**
+```json
+{ "refreshToken": "string" }
+```
+
+**Response (200):**
+```jsonc
+{
+  "accessToken": "string",
+  "expiresAt": "string",
+  "role": "string",
+  "refreshToken": "string",           // 新的 (rotation)
+  "refreshTokenExpiresAt": "string"
+}
+```
+
+**Errors:**
+- `401 Auth.RefreshTokenInvalid` — 不存在 / 已過期 / 已撤銷（後者觸發 RevokeAllForUser，整個 user 所有 refresh 失效）
+
+### POST /auth/logout
+
+Revoke supplied refresh token. 永遠回 204（即使 token 不存在）以避免 valid-token oracle 洩漏。
+
+**Body:**
+```json
+{ "refreshToken": "string" }
+```
+
+**Response:** `204 No Content`
+
+### POST /auth/dev/sign-in
+
+**Development only**（Production 回 404）。繞過 Google OAuth 直接 mint JWT，供 demo / E2E 測試。每次呼叫都 issue 新 refresh token。
+
+**Body:**
+```json
+{
+  "userId": "jl",
+  "displayName": "Jamie Lin",
+  "email": "jamie@sh.rt",
+  "role": "free_user"
+}
+```
+
+**Response (200):**
+```jsonc
+{
+  "accessToken": "string",
+  "expiresAt": "string",
+  "role": "string",
+  "refreshToken": "string",
+  "refreshTokenExpiresAt": "string",
+  "userSubject": "string",            // Guid (users.id)
+  "userEmail": "string"
+}
+```
+
+**Errors:**
+- `400 Auth.DevSignIn.MissingUserId` — 缺 userId
+- `404` — 非 Development 環境（路由不存在）
 
 ### GET /auth/me
 

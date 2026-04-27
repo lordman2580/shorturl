@@ -85,9 +85,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ttl", type=int, default=3600,
                         help="Token TTL in seconds (default 3600)")
+    parser.add_argument("--role", choices=list(USERS.keys()),
+                        help="Print ONLY this role's raw token (one line, no decoration). "
+                             "Designed for piping into clipboard tools.")
     args = parser.parse_args()
 
     key = load_signing_key()
+
+    if args.role:
+        # Single-token mode — clean output for `| clip` / `| pbcopy` / shell substitution.
+        print(mint(args.role, key, args.ttl), end="")
+        return 0
+
     print(f"# Tokens valid for {args.ttl}s — paste into Scalar 'Authorize' panel.\n")
     for role in USERS:
         token = mint(role, key, args.ttl)
@@ -100,6 +109,9 @@ def main() -> int:
     print("#   2. click the 'Authorize' lock icon (top-right)")
     print("#   3. paste one of the tokens above (without the 'Bearer ' prefix)")
     print("#   4. all subsequent requests will carry Authorization: Bearer ...")
+    print("\n# To copy a single token straight to clipboard (Windows):")
+    print("#   python tools/mint-test-jwt.py --role admin | clip")
+    print("# Then Ctrl+V into Scalar's Bearer Token field.")
     return 0
 
 

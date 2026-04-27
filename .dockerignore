@@ -1,0 +1,44 @@
+# Keep build context lean — only what Dockerfile actually copies.
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+
+# Tests not needed in image
+tests/
+
+# Edge / deploy / docs not needed
+edge/
+deploy/
+docs/
+document/
+tools/
+.github/
+
+# Secrets / state
+**/secrets.json
+**/appsettings.*.Local.json
+**/*.pfx
+**/*.key
+.env*
+*.log
+logs/
+
+# AI artefacts
+CLAUDE.md
+.claude/
+
+# Misc
+.git/
+.gitignore
+.editorconfig
+.husky/
+README.md
+LICENSE
+CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
