@@ -1,7 +1,7 @@
 name: Deploy origin to Azure
 
-# Triggers on a `v*` tag push (e.g. `v1.0.0`).
 # Builds + pushes a multi-arch image to GHCR, then runs the bicep deployment.
+# Manual dispatch only — see `on:` block below for the reason.
 #
 # Required GitHub repository secrets (Settings → Secrets and variables → Actions):
 #
@@ -21,15 +21,19 @@ name: Deploy origin to Azure
 # Optional repository variables:
 #   ALLOWED_HOSTS                    (semicolon separated; defaults to repo var)
 
+# Manual-only trigger — auto-trigger on `v*` tag push was disabled 2026-04-27
+# because GitHub Actions free tier was exhausted. Run from Actions tab with the
+# image tag you want deployed (e.g. v1.0.0). Tag-on-push can be re-enabled on
+# a paid plan by uncommenting the `push.tags` block below.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Image tag to deploy (e.g. v1.0.0). Required for manual run.'
+        description: 'Image tag to deploy (e.g. v1.0.0). Required.'
         required: true
+  # push:
+  #   tags:
+  #     - 'v*'
 
 permissions:
   contents: read

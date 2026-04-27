@@ -1,10 +1,12 @@
 name: CI
 
+# Manual-only trigger — auto-trigger on push/PR was disabled 2026-04-27 because
+# the GitHub Actions free tier (2,000 minutes/month) was exhausted. Run with:
+#   - Actions tab → CI → Run workflow → choose branch
+# Re-enable auto triggers once we move to a paid plan or split the heavy work
+# (Testcontainers integration tests) onto self-hosted runners.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build-test:

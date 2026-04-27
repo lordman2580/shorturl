@@ -1,19 +1,22 @@
 name: Deploy gateway to Cloudflare Workers
 
-# Triggers on push to main when the edge gateway code changes,
-# or via manual dispatch for re-deploys (e.g. after rotating secrets).
+# Manual dispatch only — see `on:` block below for the reason.
 #
 # Required GitHub repository secrets:
 #   CLOUDFLARE_API_TOKEN     (Account-scoped token with "Workers Scripts: Edit" permission)
 #   CLOUDFLARE_ACCOUNT_ID    (Cloudflare account ID)
 
+# Manual-only trigger — auto-trigger on push to main was disabled 2026-04-27
+# because GitHub Actions free tier was exhausted. Run from Actions tab when you
+# want to ship gateway changes. Re-enable push triggers on a paid plan by
+# uncommenting the `push` block below.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'edge/cf-workers-gateway/**'
-      - '.github/workflows/deploy-cf-workers.yml'
   workflow_dispatch:
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - 'edge/cf-workers-gateway/**'
+  #     - '.github/workflows/deploy-cf-workers.yml'
 
 permissions:
   contents: read

@@ -1,12 +1,10 @@
 name: CodeQL
 
+# Manual-only trigger — auto-trigger on push/PR/schedule was disabled 2026-04-27
+# because GitHub Actions free tier (2,000 min/mo) was exhausted. Trigger from
+# the Actions tab when you want a security scan, or re-enable on a paid plan.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  schedule:
-    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 jobs:
   analyze:

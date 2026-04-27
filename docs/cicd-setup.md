@@ -8,12 +8,19 @@ version: 1.00
 
 GitHub Actions workflows for continuous deployment.
 
+> ⚠ **2026-04-27**: All workflows are **manual-only** (`workflow_dispatch`).
+> Auto-triggers on push / PR / tag / schedule were disabled because the GitHub
+> Actions free tier (2,000 min/mo) was exhausted. Run workflows from the
+> repo's **Actions** tab → pick workflow → "Run workflow". Re-enable auto
+> triggers by uncommenting the `push:` / `schedule:` blocks in each yml after
+> moving to a paid plan or self-hosted runners.
+
 | Workflow | Trigger | What it does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | push / PR to main | build + test + format check + architectural rules |
-| [`codeql.yml`](../.github/workflows/codeql.yml) | weekly + PR | C# + JS/TS security scan |
-| [`deploy-azure.yml`](../.github/workflows/deploy-azure.yml) | tag `v*` push | build Docker → push GHCR → bicep apply |
-| [`deploy-cf-workers.yml`](../.github/workflows/deploy-cf-workers.yml) | push main + `edge/**` change | typecheck + `wrangler deploy --env production` |
+| [`ci.yml`](../.github/workflows/ci.yml) | manual (was push/PR) | build + test + format check + architectural rules |
+| [`codeql.yml`](../.github/workflows/codeql.yml) | manual (was weekly+PR) | C# + JS/TS security scan |
+| [`deploy-azure.yml`](../.github/workflows/deploy-azure.yml) | manual (was tag `v*`) | build Docker → push GHCR → bicep apply; **input `tag` required** |
+| [`deploy-cf-workers.yml`](../.github/workflows/deploy-cf-workers.yml) | manual (was push main + `edge/**`) | typecheck + `wrangler deploy --env production` |
 
 This doc focuses on the **deploy-*** workflows — the `ci.yml` / `codeql.yml` need no extra setup.
 
@@ -144,12 +151,14 @@ In your GitHub repo: **Settings → Secrets and variables → Actions → New re
 
 ### Azure (origin)
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+Manual dispatch (only mode currently):
 
-Watch the workflow: **Actions tab → Deploy origin to Azure**.
+1. Push your image tag locally for traceability (no auto-trigger):
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+2. **Actions tab → Deploy origin to Azure → Run workflow** → enter `tag: v1.0.0` → Run.
 
 ### Cloudflare Workers (gateway)
 
@@ -161,8 +170,9 @@ npm run secret:put:prod JWT_SIGNING_KEY        # paste same value as GitHub secr
 npm run secret:put:prod GATEWAY_SHARED_SECRET  # paste same value as GitHub secret GATEWAY_SECRET
 ```
 
-Then any push to `main` that touches `edge/**` will trigger `deploy-cf-workers.yml`.
-Manual re-deploy: **Actions tab → Deploy gateway to Cloudflare Workers → Run workflow**.
+Then **Actions tab → Deploy gateway to Cloudflare Workers → Run workflow** to ship.
+(Auto-trigger on `edge/**` push was disabled to save Actions minutes — see top
+of this doc.)
 
 ---
 
@@ -193,7 +203,7 @@ or you'll get downtime:
 
 1. Update the value in GitHub Secrets (Azure side)
 2. Update the value in CF Workers (`npm run secret:put:prod ...`)
-3. Re-trigger both deploys (push a new tag for Azure, push to main for CF — or manual dispatch)
+3. Re-trigger both deploys (manual dispatch from Actions tab — push triggers are off)
 
 For the gateway secret specifically, expect a brief 403 window during the rollout while one
 side has the new value and the other has the old. For staging, this is usually acceptable;
