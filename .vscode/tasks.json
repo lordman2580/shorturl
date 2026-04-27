@@ -3,18 +3,54 @@
   "tasks": [
     {
       "label": "deps: up (postgres + redis + seq)",
+      "dependsOn": [
+        "deps: postgres up",
+        "deps: redis up",
+        "deps: seq up"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "deps: postgres up",
       "type": "shell",
       "command": "docker",
       "args": [
-        "compose",
-        "-f",
-        "C:/My Stuff/My Papper/Setup Env/postgres/docker-compose-postgres.yml",
-        "-f",
-        "C:/My Stuff/My Papper/Setup Env/redis/docker-compose-redis.yml",
-        "-f",
-        "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml",
-        "up",
-        "-d"
+        "run", "-d", "--rm",
+        "--name", "shorturl-postgres",
+        "-p", "5432:5432",
+        "-e", "POSTGRES_USER=postgres",
+        "-e", "POSTGRES_PASSWORD=postgres",
+        "-e", "POSTGRES_DB=shorturl",
+        "postgres:16-alpine"
+      ],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "deps: redis up",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "run", "-d", "--rm",
+        "--name", "shorturl-redis",
+        "-p", "6379:6379",
+        "redis:7-alpine"
+      ],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "deps: seq up",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "run", "-d", "--rm",
+        "--name", "shorturl-seq",
+        "-p", "8081:80",
+        "-p", "5341:5341",
+        "-e", "ACCEPT_EULA=Y",
+        "datalust/seq:latest"
       ],
       "problemMatcher": [],
       "presentation": { "reveal": "silent", "panel": "shared" }
@@ -24,10 +60,10 @@
       "type": "shell",
       "command": "docker",
       "args": [
-        "compose",
-        "-f",
-        "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml",
-        "down"
+        "stop",
+        "shorturl-postgres",
+        "shorturl-redis",
+        "shorturl-seq"
       ],
       "problemMatcher": [],
       "presentation": { "reveal": "silent", "panel": "shared" }

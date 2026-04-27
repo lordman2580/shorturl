@@ -122,4 +122,4 @@ ShortUrl/
 └── document/                                  # 本資料夾 — 內部技術文件
 ```
 
-> 外部服務 docker-compose 不放專案內，統一在 `C:/My Stuff/My Papper/Setup Env/{postgres,redis,seq}/`。
+> **外部服務** Postgres / Redis / Seq 不在 repo 內維護 compose 檔。直接 `docker run`（指令見根目錄 `README.md` Quick Start）或用 `.vscode/tasks.json` 內的 `deps: up` task。

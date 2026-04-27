@@ -45,16 +45,21 @@ npm install
 npm run dev                            # http://localhost:3000
 ```
 
-In a separate terminal, run the backend:
+In a separate terminal, run the backend (one-time deps + API):
 
 ```bash
-docker compose -f "C:/My Stuff/My Papper/Setup Env/postgres/docker-compose-postgres.yml" up -d
-docker compose -f "C:/My Stuff/My Papper/Setup Env/redis/docker-compose-redis.yml" up -d
+docker run -d --rm --name shorturl-postgres -p 5432:5432 \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=shorturl \
+  postgres:16-alpine
+docker run -d --rm --name shorturl-redis -p 6379:6379 redis:7-alpine
 dotnet run --project src/ShortUrl.Api
 ```
 
+(Or open the repo in VS Code and run task `deps: up (postgres + redis + seq)`.)
+
 The `<Shortener />` component calls `POST /api/links` against the URL in
-`NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:5000`).
+`NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:5125` — matches the
+`http` profile in `src/ShortUrl.Api/Properties/launchSettings.json`).
 
 ## Build
 

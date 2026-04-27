@@ -62,12 +62,16 @@ Workers serves as the API Gateway in front of an Azure Container Apps origin.
 
 ## Quick Start (本機)
 
-1. 啟動依賴服務：
+1. 啟動依賴服務（Postgres + Redis + Seq）：
    ```bash
-   docker compose -f "C:/My Stuff/My Papper/Setup Env/postgres/docker-compose-postgres.yml" up -d
-   docker compose -f "C:/My Stuff/My Papper/Setup Env/redis/docker-compose-redis.yml" up -d
-   docker compose -f "C:/My Stuff/My Papper/Setup Env/seq/docker-compose-seq.yml" up -d
+   docker run -d --rm --name shorturl-postgres -p 5432:5432 \
+     -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=shorturl \
+     postgres:16-alpine
+   docker run -d --rm --name shorturl-redis -p 6379:6379 redis:7-alpine
+   docker run -d --rm --name shorturl-seq -p 8081:80 -p 5341:5341 \
+     -e ACCEPT_EULA=Y datalust/seq:latest
    ```
+   或在 VS Code 跑 task `deps: up (postgres + redis + seq)`（`.vscode/tasks.json`）。
 2. 設定 User Secrets：見 [`docs/secrets-setup.md`](docs/secrets-setup.md)
 3. 執行 API：
    ```bash

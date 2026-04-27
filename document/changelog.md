@@ -9,6 +9,14 @@ version: 2.00
 > 此檔記錄 `document/` 與專案內部技術決策變更。
 > 對外發布的版本歷程見根目錄 [`CHANGELOG.md`](../CHANGELOG.md)。
 
+## 2026-04-27（晚段 — public repo cleanup）
+
+### refactor
+
+- **移除本機絕對路徑** — `.vscode/tasks.json` / `README.md` / `web/README.md` / `document/file-structure.md` 的 `C:/My Stuff/My Papper/Setup Env/...` 全替換為 inline `docker run` 指令（cross-platform，clone 即可跑）
+- **VS Code task `deps: up` 改 parallel** — 拆 `deps: postgres up` / `redis up` / `seq up` 三個獨立 task + parent `dependsOn: parallel`；`deps: down` 用 `docker stop shorturl-{postgres,redis,seq}`
+- **container 命名統一** — 用 `shorturl-postgres` / `shorturl-redis` / `shorturl-seq`（從 README 到 troubleshooting 一致）
+
 ## 2026-04-27（P3 資安強化 + P4 Frontend + P5 部署 infra）
 
 ### feature (P3 — 資安強化 9+1 項)
