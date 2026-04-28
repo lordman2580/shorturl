@@ -26,7 +26,7 @@ namespace ShortUrl.Api.Middleware;
 public sealed class GatewaySecretMiddleware
 {
     private const string HeaderName = "X-Gateway-Secret";
-    private static readonly string[] BypassPaths = { "/health/live", "/health/ready" };
+    private static readonly string[] BypassPaths = { "/health", "/health/live", "/health/ready" };
 
     private readonly RequestDelegate _next;
     private readonly IOptionsMonitor<AuthOptions> _options;
