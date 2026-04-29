@@ -1,12 +1,12 @@
 ---
 author: Yell Huang
-date: 2026-04-26
-version: 1.10
+date: 2026-04-29
+version: 1.20
 ---
 
 # Code Listing
 
-P1 完成後所有程式檔案及其職責。
+P1 完成後所有程式檔案及其職責（2026-04-29 更新：Auth AllowDevSignIn flag + demo user seed）。
 
 ## Domain
 
@@ -20,6 +20,7 @@ P1 完成後所有程式檔案及其職責。
 | `ValueObjects/OriginalUrl.cs` | URL：scheme + 長度驗證 |
 | `Enums/UserRole.cs` | Admin = 1 / FreeUser = 2 / PaidUser = 3 |
 | `Constants/RoleConstants.cs` | 三角色固定 UUID + name ↔ enum 對應 helper |
+| `Constants/DemoUserConstants.cs` | Demo user 固定 UUID + provider/subject/email 常數（對齊 DbUp `007_seed_demo_user.sql`） |
 | `Errors/DomainErrors.cs` | 集中 domain error code 字串 |
 
 ## Application
@@ -61,7 +62,7 @@ P1 完成後所有程式檔案及其職責。
 | `Persistence/Repositories/UserRepository.cs` | `INSERT ... ON CONFLICT DO UPDATE`，既有 user 不改 role |
 | `Persistence/Repositories/RoleRepository.cs` | GetById / GetByName |
 | `Persistence/Migrations/DbUpRunner.cs` | 啟動執行 migration（embedded SQL scripts） |
-| `Persistence/Migrations/Scripts/001~005_*.sql` | 5 個 schema script（roles seed / users / short_links / click_events / sequence） |
+| `Persistence/Migrations/Scripts/001~007_*.sql` | 7 個 schema/seed script（001 roles seed / 002 users / 003 short_links / 004 click_events / 005 sequence / 006 refresh_tokens / 007 demo user seed） |
 | `Caching/HybridShortLinkCache.cs` | **單一**實作 L1 (IMemoryCache) + L2 (Redis JSON)；30s cooldown 降級 |
 | `Caching/CacheKeys.cs` | Cache key formatter |
 | `BackgroundJobs/ChannelClickEventQueue.cs` | bounded `Channel<ClickEvent>` + DropOldest + dropped 計數 |

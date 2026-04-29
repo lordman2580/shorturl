@@ -170,7 +170,9 @@ Revoke supplied refresh token. 永遠回 204（即使 token 不存在）以避�
 
 ### POST /auth/dev/sign-in
 
-**Development only**（Production 回 404）。繞過 Google OAuth 直接 mint JWT，供 demo / E2E 測試。每次呼叫都 issue 新 refresh token。
+**Development environment by default**（其他環境回 404）；Production 可透過 `Auth:AllowDevSignIn=true` 開啟以支援 demo 按鈕路徑（`appsettings.Production.json` 預設已開）。繞過 Google OAuth 直接 mint JWT，供 demo / E2E 測試。每次呼叫都 issue 新 refresh token。
+
+> **Demo user 路徑**：seed migration `007_seed_demo_user.sql` 預先建好 `(provider="dev", subject="demo")` 列（fixed UUID 見 `Domain/Constants/DemoUserConstants.cs`）。前端 demo 按鈕送 `userId="demo"` 會 upsert 命中 seed 列，回傳同 UUID 的 JWT。
 
 **Body:**
 ```json
@@ -197,7 +199,7 @@ Revoke supplied refresh token. 永遠回 204（即使 token 不存在）以避�
 
 **Errors:**
 - `400 Auth.DevSignIn.MissingUserId` — 缺 userId
-- `404` — 非 Development 環境（路由不存在）
+- `404` — 非 Development 環境**且** `Auth:AllowDevSignIn=false`（路由不存在）
 
 ### GET /auth/me
 

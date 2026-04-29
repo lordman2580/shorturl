@@ -1,15 +1,18 @@
+using Microsoft.Extensions.Options;
 using ShortUrl.Application.Abstractions.Persistence;
 using ShortUrl.Application.Abstractions.Security;
 using ShortUrl.Domain.Constants;
 using ShortUrl.Domain.Enums;
+using ShortUrl.Infrastructure.Options;
 
 namespace ShortUrl.Api.Endpoints.Auth;
 
 /// <summary>
 /// POST /auth/dev/sign-in — issues a fresh access + refresh JWT pair for a
-/// caller-supplied demo user. <b>Development environment only</b>: in any
+/// caller-supplied demo user. <b>Development environment by default</b>: in any
 /// other ASPNETCORE_ENVIRONMENT the endpoint refuses with 404 so the route
-/// doesn't even leak its existence.
+/// doesn't even leak its existence — unless <see cref="AuthOptions.AllowDevSignIn"/>
+/// is enabled (Production opts in for the seeded `subject="demo"` user button).
 ///
 /// Use case: the frontend "demo user" sign-in tab and end-to-end testing
 /// without having to round-trip through real Google OAuth. Each call mints
@@ -44,13 +47,15 @@ public sealed class DevSignInEndpoint : IEndpoint
     private static async Task<IResult> Handle(
         DevSignInCommand command,
         IHostEnvironment env,
+        IOptions<AuthOptions> authOptions,
         IUserRepository users,
         IRefreshTokenRepository refreshTokens,
         IJwtTokenGenerator jwt,
         CancellationToken ct)
     {
-        // Development-only: in Production we 404 to avoid leaking the route.
-        if (!env.IsDevelopment())
+        // Development-only by default; Production opts in via Auth:AllowDevSignIn
+        // so the seeded demo user (`subject="demo"`) sign-in button works.
+        if (!env.IsDevelopment() && !authOptions.Value.AllowDevSignIn)
         {
             return Results.NotFound();
         }

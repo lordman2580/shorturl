@@ -1,5 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Dapper;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using ShortUrl.Domain.Constants;
+using ShortUrl.Infrastructure.Options;
 
 namespace ShortUrl.Api.Tests.Integration;
 
@@ -128,5 +134,84 @@ public class DevSignInTests
             new Uri("/auth/refresh", UriKind.Relative),
             new { refreshToken = signIn.RefreshToken });
         refresh.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    // AllowDevSignIn flag (v1.10): Production opt-in for the seeded demo button.
+    // ──────────────────────────────────────────────────────────────────
+
+    private HttpClient CreateProdClient(bool allowDevSignIn) =>
+        _factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.ConfigureServices(s =>
+                s.PostConfigure<AuthOptions>(o => o.AllowDevSignIn = allowDevSignIn));
+        }).CreateClient();
+
+    [Fact]
+    public async Task Production_WithFlagDisabled_Returns404()
+    {
+        var client = CreateProdClient(allowDevSignIn: false);
+
+        var resp = await client.PostAsJsonAsync(
+            new Uri("/auth/dev/sign-in", UriKind.Relative),
+            new SignInBody("anyone", null, null, null));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound,
+            "Production deploys with the flag off must not leak the dev sign-in route");
+    }
+
+    [Fact]
+    public async Task Production_WithFlagEnabled_Returns200()
+    {
+        var client = CreateProdClient(allowDevSignIn: true);
+
+        var resp = await client.PostAsJsonAsync(
+            new Uri("/auth/dev/sign-in", UriKind.Relative),
+            new SignInBody("prod-toggle", null, null, "free_user"));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK,
+            "Auth:AllowDevSignIn=true is the production opt-in for the demo button");
+    }
+
+    [Fact]
+    public async Task DemoUser_SeededRow_IsReusedByDevSignIn()
+    {
+        var client = CreateProdClient(allowDevSignIn: true);
+
+        var resp = await client.PostAsJsonAsync(
+            new Uri("/auth/dev/sign-in", UriKind.Relative),
+            new SignInBody(
+                DemoUserConstants.Subject,
+                "Demo",
+                DemoUserConstants.Email,
+                "free_user"));
+
+        var body = await resp.Content.ReadFromJsonAsync<SignInResult>();
+        body.Should().NotBeNull();
+        body!.UserSubject.Should().Be(DemoUserConstants.Id,
+            "DbUp 007 seeded the row with this fixed UUID; upsert must hit it (not create new)");
+        body.UserEmail.Should().Be(DemoUserConstants.Email);
+        body.Role.Should().Be("free_user");
+    }
+
+    [Fact]
+    public async Task DemoUser_IsSeededByDbUpOnStartup()
+    {
+        // Force DbUp to have run by spinning up a client (factory boots host).
+        _ = _factory.CreateClient();
+
+        await using var conn = new NpgsqlConnection(_factory.PostgresConnectionString);
+        await conn.OpenAsync();
+
+        var row = await conn.QuerySingleOrDefaultAsync<(Guid Id, string Provider, string Subject, string? Email, Guid RoleId)>(
+            "SELECT id, provider, subject, email, role_id FROM users WHERE provider = @p AND subject = @s",
+            new { p = DemoUserConstants.Provider, s = DemoUserConstants.Subject });
+
+        row.Should().NotBe(default((Guid, string, string, string?, Guid)),
+            "007_seed_demo_user.sql must insert demo user during DbUp migration");
+        row.Id.Should().Be(DemoUserConstants.Id);
+        row.Email.Should().Be(DemoUserConstants.Email);
+        row.RoleId.Should().Be(RoleConstants.FreeUserId);
     }
 }

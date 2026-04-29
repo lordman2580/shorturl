@@ -27,6 +27,15 @@ public sealed class AuthOptions
     /// Uses <c>set</c> (not <c>init</c>) so test factories can inject via PostConfigure.
     /// </summary>
     public string GatewaySecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// When true, <c>POST /auth/dev/sign-in</c> stays available outside the
+    /// Development environment (otherwise it 404s). Production deploys flip this
+    /// on so the seeded demo user (`subject="demo"`) can sign in via the frontend
+    /// demo button without going through real OAuth. <c>set</c> (not <c>init</c>)
+    /// for test factory PostConfigure parity with <see cref="GatewaySecret"/>.
+    /// </summary>
+    public bool AllowDevSignIn { get; set; }
 }
 
 /// <summary>

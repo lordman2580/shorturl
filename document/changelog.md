@@ -1,13 +1,22 @@
 ---
 author: Yell Huang
-date: 2026-04-27
-version: 2.00
+date: 2026-04-29
+version: 2.10
 ---
 
 # Changelog（內部文件變更歷程）
 
 > 此檔記錄 `document/` 與專案內部技術決策變更。
 > 對外發布的版本歷程見根目錄 [`CHANGELOG.md`](../CHANGELOG.md)。
+
+## 2026-04-29（Auth — AllowDevSignIn flag + demo user seed）
+
+### feature (auth)
+
+- **`Auth:AllowDevSignIn` flag**（部署 v1.10 決策）— `AuthOptions.AllowDevSignIn` (`set` 為 PostConfigure 對齊 `GatewaySecret`) + `DevSignInEndpoint` 條件改 `if (!IsDevelopment() && !AllowDevSignIn) → 404`，讓 Production 部署仍可開「demo 按鈕」用途；`appsettings.Production.json` 預設 `true`
+- **`007_seed_demo_user.sql`** — DbUp seed 固定 UUID `00000000-0000-0000-0000-000000000010`（`provider=dev` / `subject=demo` / `email=demo@shorturl.local` / `role=free_user`）；`ON CONFLICT (provider, subject) DO NOTHING` 確保 idempotent
+- **`Domain/Constants/DemoUserConstants.cs`** — `Id` / `Provider` / `Subject` / `Email` 常數，給測試 assert + 未來前端 demo 按鈕共用引用
+- **測試 +4 條** — `Production_WithFlagDisabled_Returns404` / `WithFlagEnabled_Returns200` / `DemoUser_SeededRow_IsReusedByDevSignIn` / `DemoUser_IsSeededByDbUpOnStartup`（10/10 通過）
 
 ## 2026-04-27（晚段 — public repo cleanup）
 

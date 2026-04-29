@@ -1,7 +1,7 @@
 ---
 author: Yell Huang
-date: 2026-04-27
-version: 2.00
+date: 2026-04-29
+version: 2.10
 ---
 
 # File Structure
@@ -54,7 +54,7 @@ ShortUrl/
 │   │   ├── Entities/                          # ShortLink / ClickEvent / User / Role
 │   │   ├── ValueObjects/                      # ShortCode (Base62) / OriginalUrl
 │   │   ├── Enums/                             # UserRole
-│   │   ├── Constants/                         # RoleConstants（固定 UUID）
+│   │   ├── Constants/                         # RoleConstants（固定 UUID）/ DemoUserConstants（demo user UUID）
 │   │   └── Errors/                            # DomainErrors
 │   ├── ShortUrl.Application/
 │   │   ├── Abstractions/
